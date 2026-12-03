@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Musée des Réussites de l'Humanité (2006–2046)</title>
+  </head>
+  <body>
+    <!-- Viseur central et invite d'interaction -->
+    <div id="crosshair" aria-hidden="true"></div>
+    <div id="interact-prompt" class="hidden" role="status" aria-live="polite">
+      Cliquez ou appuyez sur <kbd>E</kbd> pour explorer : <strong id="prompt-title"></strong>
+    </div>
+
+    <!-- Bandeau HUD discret en haut -->
+    <header id="hud" class="hidden">
+      <div class="hud-badge">Nuit de l'Info 2026 • 2006–2046</div>
+      <div class="hud-actions">
+        <button id="btn-directory" type="button" title="Liste accessible des œuvres (Touche M)">
+          Catalogue accessible (M)
+        </button>
+      </div>
+    </header>
+
+    <!-- Écran d'accueil / pause -->
+    <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <div class="overlay-card">
+        <p class="eyebrow">La Nuit de l'Info 2026 — 20ᵉ édition</p>
+        <h1 id="overlay-title">Musée des Réussites de l'Humanité</h1>
+        <p class="subtitle">
+          De retour de 2046, explorez les inventions, hasards heureux et aventures humaines qui ont façonné notre avenir entre 2006 et 2046.
+        </p>
+
+        <div class="controls-grid">
+          <div><kbd>Z</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> ou Flèches — Se déplacer</div>
+          <div><kbd>Souris</kbd> — Regarder autour de soi</div>
+          <div><kbd>Clic</kbd> ou <kbd>E</kbd> — Inspecter une œuvre</div>
+          <div><kbd>Échap</kbd> — Libérer la souris / Menu</div>
+        </div>
+
+        <div class="overlay-buttons">
+          <button id="btn-enter" class="btn-primary" type="button">Entrer dans le musée</button>
+          <button id="btn-accessible" class="btn-secondary" type="button">
+            Mode catalogue accessible
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fiche détaillée d'une œuvre -->
+    <aside id="exhibit-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <span id="modal-year" class="pill"></span>
+          <span id="modal-category" class="pill pill-outline"></span>
+          <button id="btn-close-modal" class="btn-close" type="button" aria-label="Fermer la fiche">✕</button>
+        </div>
+        <h2 id="modal-title"></h2>
+        <p id="modal-summary" class="modal-summary"></p>
+        <p id="modal-details" class="modal-details"></p>
+        <div class="modal-footer">
+          <button id="btn-continue" class="btn-primary" type="button">Reprendre la visite</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Catalogue accessible (navigation sans 3D / téléportation) -->
+    <aside id="directory-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="dir-title">
+      <div class="modal-card directory-card">
+        <div class="modal-header">
+          <h2 id="dir-title">Catalogue des œuvres (2006–2046)</h2>
+          <button id="btn-close-dir" class="btn-close" type="button" aria-label="Fermer le catalogue">✕</button>
+        </div>
+        <p class="dir-intro">
+          Sélectionnez une œuvre pour lire sa fiche ou vous téléporter directement devant elle dans le musée.
+        </p>
+        <ul id="directory-list" class="directory-list"></ul>
+      </div>
+    </aside>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
