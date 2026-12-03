@@ -6,30 +6,73 @@ import { getExhibitArtworkUrl } from './art/illustrations.js';
 import { buildModularMuseum } from './scene/museumBuilder.js';
 import { museumAudio } from './audio/sound.js';
 
-// --- État persistant des souvenirs préservés ---
-const STORAGE_KEY = 'musee_humanite_2046_discovered';
-const discoveredIds = new Set(loadDiscovered());
+// --- Stockage persistant (Mémoires, Exposition Éphémère, Accessibilité) ---
+const STORAGE_DISCOVERED = 'musee_humanite_2046_discovered';
+const STORAGE_EPHEMERAL = 'musee_humanite_2046_ephemeral';
+const STORAGE_A11Y = 'musee_humanite_2046_a11y';
+const STORAGE_CELEBRATED = 'musee_humanite_2046_celebrated';
 
-function loadDiscovered() {
+const DEFAULT_EPHEMERAL = [
+  {
+    id: 'seed-1',
+    title: 'Les Lampadaires Bioluminescents',
+    year: 2036,
+    domainId: 'energie',
+    domainShort: 'Énergie & Climat',
+    accent: '#059669',
+    author: 'Collectif Lumière Douce',
+    innovation: 'Des micro-algues marines éclairent les pistes cyclables la nuit sans consommer un watt et en captant du CO₂.',
+    userCreated: false,
+  },
+  {
+    id: 'seed-2',
+    title: 'La Bibliothèque de Graines Open Source',
+    year: 2041,
+    domainId: 'quotidien',
+    domainShort: 'Quotidien & Insolite',
+    accent: '#d97706',
+    author: 'Étudiants Nuit de l’Info',
+    innovation: 'Des serres de quartier connectées partagent gratuitement des variétés résistantes à la sécheresse et leurs savoirs de culture.',
+    userCreated: false,
+  },
+];
+
+function safeReadJson(key, fallback) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw);
   } catch {
-    return [];
+    return fallback;
   }
 }
 
-function saveDiscovered() {
+function safeWriteJson(key, value) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...discoveredIds]));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore storage quota errors
+    // Ignore quota errors
   }
 }
 
-// --- Initialisation Three.js (Rendu moderne lumineux) ---
+const discoveredIds = new Set(Array.isArray(safeReadJson(STORAGE_DISCOVERED, [])) ? safeReadJson(STORAGE_DISCOVERED, []) : []);
+let ephemeralEntries = safeReadJson(STORAGE_EPHEMERAL, DEFAULT_EPHEMERAL);
+if (!Array.isArray(ephemeralEntries) || ephemeralEntries.length === 0) {
+  ephemeralEntries = [...DEFAULT_EPHEMERAL];
+}
+
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+const prefersReducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+const a11ySettings = {
+  largeText: false,
+  highContrast: false,
+  reducedMotion: prefersReducedMotion,
+  touchControls: isTouchDevice,
+  ...safeReadJson(STORAGE_A11Y, {}),
+};
+let alreadyCelebrated = Boolean(safeReadJson(STORAGE_CELEBRATED, false));
+
+// --- Initialisation Three.js ---
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.rotation.order = 'YXZ';
@@ -42,10 +85,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
 document.body.appendChild(renderer.domElement);
 
-const museum = buildModularMuseum(scene, discoveredIds);
+const museum = buildModularMuseum(scene, discoveredIds, ephemeralEntries);
 const controls = new PointerLockControls(camera, document.body);
 
-// Position initiale dans l'Atrium
 const startRoom = museum.setActiveRoom('atrium');
 camera.position.set(...startRoom.spawn.pos);
 camera.lookAt(...startRoom.spawn.lookAt);
@@ -66,10 +108,16 @@ const interactPrompt = document.getElementById('interact-prompt');
 const promptBadge = document.getElementById('prompt-badge');
 const promptText = document.getElementById('prompt-text');
 
+const touchControlsEl = document.getElementById('touch-controls');
+const joystickZone = document.getElementById('joystick-zone');
+const joystickKnob = document.getElementById('joystick-knob');
+
 const teleportVeil = document.getElementById('teleport-veil');
 const veilEyebrow = document.getElementById('veil-eyebrow');
 const veilTitle = document.getElementById('veil-title');
 const veilSubtitle = document.getElementById('veil-subtitle');
+
+const helpModal = document.getElementById('help-modal');
 
 const exhibitModal = document.getElementById('exhibit-modal');
 const modalDomain = document.getElementById('modal-domain');
@@ -86,6 +134,7 @@ const modalImpact = document.getElementById('modal-impact');
 const modalStepIndicator = document.getElementById('modal-step-indicator');
 const btnPrevExhibit = document.getElementById('btn-prev-exhibit');
 const btnNextExhibit = document.getElementById('btn-next-exhibit');
+const btnAudioGuide = document.getElementById('btn-audio-guide');
 
 const teleporterModal = document.getElementById('teleporter-modal');
 const teleporterAtriumSlot = document.getElementById('teleporter-atrium-slot');
@@ -95,18 +144,90 @@ const directoryModal = document.getElementById('directory-modal');
 const directoryFilters = document.getElementById('directory-filters');
 const directoryContent = document.getElementById('directory-content');
 
+const ephemeralModal = document.getElementById('ephemeral-modal');
+const ephemeralForm = document.getElementById('ephemeral-form');
+const ephInputTitle = document.getElementById('eph-input-title');
+const ephInputYear = document.getElementById('eph-input-year');
+const ephInputDomain = document.getElementById('eph-input-domain');
+const ephInputAuthor = document.getElementById('eph-input-author');
+const ephInputInnovation = document.getElementById('eph-input-innovation');
+const ephCount = document.getElementById('eph-count');
+const ephemeralList = document.getElementById('ephemeral-list');
+
+const a11yModal = document.getElementById('a11y-modal');
+const optLargeText = document.getElementById('opt-large-text');
+const optHighContrast = document.getElementById('opt-high-contrast');
+const optReducedMotion = document.getElementById('opt-reduced-motion');
+const optTouchControls = document.getElementById('opt-touch-controls');
+
+const celebrationModal = document.getElementById('celebration-modal');
+
+const ALL_MODALS = [
+  helpModal,
+  exhibitModal,
+  teleporterModal,
+  directoryModal,
+  ephemeralModal,
+  a11yModal,
+  celebrationModal,
+];
+
 let currentExhibit = null;
-let activeTarget = null; // Cible raycast ou dalle de téléportation sous les pieds
+let activeTarget = null;
 let directoryFilter = 'all';
 let isTeleporting = false;
 let guidedMode = false;
+let pendingCelebration = false;
+
+// --- Application des réglages d'accessibilité ---
+function applyA11ySettings() {
+  document.documentElement.classList.toggle('a11y-large-text', a11ySettings.largeText);
+  document.body.classList.toggle('a11y-high-contrast', a11ySettings.highContrast);
+  document.body.classList.toggle('a11y-reduced-motion', a11ySettings.reducedMotion);
+
+  optLargeText.checked = a11ySettings.largeText;
+  optHighContrast.checked = a11ySettings.highContrast;
+  optReducedMotion.checked = a11ySettings.reducedMotion;
+  optTouchControls.checked = a11ySettings.touchControls;
+
+  updateTouchControlsVisibility();
+  safeWriteJson(STORAGE_A11Y, a11ySettings);
+}
+
+function updateTouchControlsVisibility() {
+  const show =
+    a11ySettings.touchControls &&
+    overlay.classList.contains('hidden') &&
+    !anyModalOpen();
+  touchControlsEl.classList.toggle('hidden', !show);
+}
+
+// --- Gestion des modales ---
+function closeAllModals() {
+  museumAudio.stopSpeech(updateAudioGuideButton);
+  for (const m of ALL_MODALS) m.classList.add('hidden');
+  updateTouchControlsVisibility();
+}
+
+function anyModalOpen() {
+  return ALL_MODALS.some((m) => !m.classList.contains('hidden'));
+}
+
+function updateAudioGuideButton(isSpeaking) {
+  btnAudioGuide.classList.toggle('speaking', isSpeaking);
+  btnAudioGuide.textContent = isSpeaking ? '⏹ Arrêter la lecture' : '🔊 Écouter la fiche';
+}
 
 // --- Mise à jour HUD & Progression ---
 function updateProgressUI() {
   const count = discoveredIds.size;
   const total = ALL_EXHIBITS.length;
-  hudProgressLabel.textContent = `${count} / ${total} mémoires`;
+  const isComplete = count >= total;
+
+  hudProgressLabel.textContent = isComplete ? `★ ${count} / ${total} complet !` : `${count} / ${total} mémoires`;
   hudProgressBar.style.width = `${Math.round((count / total) * 100)}%`;
+  hudProgressBar.classList.toggle('complete', isComplete);
+  museum.setAllDiscovered(isComplete);
 }
 
 function updateRoomHud() {
@@ -173,13 +294,13 @@ function renderOverlayDomains() {
     btn.style.setProperty('--chip-color', domain.accent);
     btn.innerHTML = `<span>${domain.icon}</span><span>Bloc 0${domain.index} · ${domain.shortName}</span>`;
     btn.addEventListener('click', () => {
-      teleportToRoom(domain.id, { lockAfter: true });
+      teleportToRoom(domain.id, { lockAfter: !a11ySettings.touchControls });
     });
     overlayDomains.appendChild(btn);
   }
 }
 
-// --- Système de Téléportation fluide avec transition lumineuse ---
+// --- Téléportation avec transition lumineuse (respecte Réduction d'animations) ---
 function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAfter = true, subtitleOverride = null } = {}) {
   if (isTeleporting) return;
   const targetRoom = museum.rooms.get(roomId);
@@ -190,11 +311,38 @@ function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAft
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
 
+  const shouldLock = lockAfter && !a11ySettings.touchControls;
+  if (shouldLock && !controls.isLocked) {
+    try {
+      controls.lock();
+    } catch {
+      // Ignore if pointer lock is blocked
+    }
+  }
+
+  museumAudio.playTeleport();
+
+  const applySwap = () => {
+    museum.setActiveRoom(roomId);
+    const spawnPos = customPos || targetRoom.spawn.pos;
+    const spawnLook = customLookAt || targetRoom.spawn.lookAt;
+    camera.position.set(...spawnPos);
+    camera.lookAt(...spawnLook);
+
+    updateRoomHud();
+    renderTeleporterConsole();
+    updateTouchControlsVisibility();
+  };
+
+  if (a11ySettings.reducedMotion) {
+    applySwap();
+    isTeleporting = false;
+    return;
+  }
+
   const isAtrium = roomId === 'atrium';
   const accent = isAtrium ? ATRIUM_INFO.accent : targetRoom.domain.accent;
-  const eyebrow = isAtrium
-    ? 'Hall principal du musée'
-    : `Téléportation • Bloc 0${targetRoom.domain.index}`;
+  const eyebrow = isAtrium ? 'Hall principal du musée' : `Téléportation • Bloc 0${targetRoom.domain.index}`;
   const title = isAtrium ? ATRIUM_INFO.name : targetRoom.domain.name;
   const subtitle =
     subtitleOverride ||
@@ -208,27 +356,8 @@ function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAft
   veilSubtitle.textContent = subtitle;
   teleportVeil.classList.add('visible');
 
-  // Demander le PointerLock dans le geste utilisateur initial pour éviter le blocage navigateur
-  if (lockAfter && !controls.isLocked) {
-    try {
-      controls.lock();
-    } catch {
-      // Ignore if pointer lock is unavailable
-    }
-  }
-
-  museumAudio.playTeleport();
-
   setTimeout(() => {
-    museum.setActiveRoom(roomId);
-    const spawnPos = customPos || targetRoom.spawn.pos;
-    const spawnLook = customLookAt || targetRoom.spawn.lookAt;
-    camera.position.set(...spawnPos);
-    camera.lookAt(...spawnLook);
-
-    updateRoomHud();
-    renderTeleporterConsole();
-
+    applySwap();
     setTimeout(() => {
       teleportVeil.classList.remove('visible');
       isTeleporting = false;
@@ -249,9 +378,7 @@ function teleportToExhibit(exhibitId, openCardAfter = false) {
   });
 
   if (openCardAfter) {
-    setTimeout(() => {
-      openExhibitModal(exhibit);
-    }, 440);
+    setTimeout(() => openExhibitModal(exhibit), a11ySettings.reducedMotion ? 20 : 440);
   }
 }
 
@@ -260,20 +387,27 @@ function openExhibitModal(exhibit) {
   if (controls.isLocked) controls.unlock();
   currentExhibit = exhibit;
 
-  // Préserver le souvenir
   const wasNew = !discoveredIds.has(exhibit.id);
   if (wasNew) {
     discoveredIds.add(exhibit.id);
-    saveDiscovered();
+    safeWriteJson(STORAGE_DISCOVERED, [...discoveredIds]);
     museum.markExhibitDiscovered(exhibit.id);
-    museumAudio.playDiscover();
+
+    if (discoveredIds.size >= ALL_EXHIBITS.length && !alreadyCelebrated) {
+      alreadyCelebrated = true;
+      safeWriteJson(STORAGE_CELEBRATED, true);
+      pendingCelebration = true;
+      museumAudio.playCompleteFanfare();
+    } else {
+      museumAudio.playDiscover();
+    }
+
     updateProgressUI();
     updateRoomHud();
     renderTeleporterConsole();
     renderDirectory();
   }
 
-  // Positionner la caméra devant cette œuvre si on y accède via Précédent/Suivant ou Visite guidée
   const vp = museum.exhibitViewpoints.get(exhibit.id);
   if (vp) {
     if (museum.getActiveRoomId() !== vp.roomId) {
@@ -286,7 +420,7 @@ function openExhibitModal(exhibit) {
 
   const eraLabel =
     exhibit.era === 'future'
-      ? '✦ Futur imaginé'
+      ? '✦ Futur préservé'
       : exhibit.era === 'present'
         ? '● Présent (2026)'
         : '● Histoire (Passé)';
@@ -309,7 +443,8 @@ function openExhibitModal(exhibit) {
   modalInnovation.textContent = exhibit.innovationAdded;
   modalImpact.textContent = exhibit.impact;
 
-  // Navigation chronologique (dans le domaine ou sur tout le musée en visite guidée)
+  btnAudioGuide.classList.toggle('hidden', !museumAudio.isSpeechSupported());
+
   const list = guidedMode
     ? ALL_EXHIBITS
     : ALL_EXHIBITS.filter((e) => e.domainId === exhibit.domainId);
@@ -328,27 +463,137 @@ function openExhibitModal(exhibit) {
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
   exhibitModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
 }
 
-function closeAllModals() {
-  exhibitModal.classList.add('hidden');
-  teleporterModal.classList.add('hidden');
-  directoryModal.classList.add('hidden');
+function closeExhibitAndMaybeCelebrate(lockAfter = false) {
+  closeAllModals();
+  guidedMode = false;
+  if (pendingCelebration) {
+    pendingCelebration = false;
+    celebrationModal.classList.remove('hidden');
+    updateTouchControlsVisibility();
+    return;
+  }
+  if (lockAfter && !a11ySettings.touchControls) {
+    controls.lock();
+  }
 }
 
-function anyModalOpen() {
-  return (
-    !exhibitModal.classList.contains('hidden') ||
-    !teleporterModal.classList.contains('hidden') ||
-    !directoryModal.classList.contains('hidden')
-  );
+// --- Fiche d'Aide (H) ---
+function openHelpModal() {
+  if (controls.isLocked) controls.unlock();
+  closeAllModals();
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  helpModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
 }
+
+// --- Menu d'Accessibilité ---
+function openA11yModal() {
+  if (controls.isLocked) controls.unlock();
+  closeAllModals();
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  a11yModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
+}
+
+// --- Exposition Éphémère Participative ---
+function initEphemeralDomainSelect() {
+  ephInputDomain.innerHTML = '';
+  for (const d of DOMAINS) {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = `Bloc 0${d.index} — ${d.shortName}`;
+    ephInputDomain.appendChild(opt);
+  }
+}
+
+function renderEphemeralList() {
+  ephCount.textContent = String(ephemeralEntries.length);
+  ephemeralList.innerHTML = '';
+
+  for (const entry of ephemeralEntries) {
+    const item = document.createElement('article');
+    item.className = 'eph-item';
+    item.style.setProperty('--eph-accent', entry.accent || '#7c3aed');
+    item.innerHTML = `
+      <div class="eph-item-top">
+        <span class="eph-item-meta">${entry.year} • ${entry.domainShort}</span>
+        ${entry.userCreated ? `<button type="button" class="eph-delete" data-id="${entry.id}">Supprimer</button>` : ''}
+      </div>
+      <h4>${escapeHtml(entry.title)}</h4>
+      <p>${escapeHtml(entry.innovation)}</p>
+      <div class="eph-author">Proposé par ${escapeHtml(entry.author)}</div>
+    `;
+
+    const delBtn = item.querySelector('.eph-delete');
+    if (delBtn) {
+      delBtn.addEventListener('click', () => {
+        ephemeralEntries = ephemeralEntries.filter((e) => e.id !== entry.id);
+        safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
+        museum.updateEphemeralWall(ephemeralEntries);
+        renderEphemeralList();
+      });
+    }
+    ephemeralList.appendChild(item);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function openEphemeralModal() {
+  if (controls.isLocked) controls.unlock();
+  closeAllModals();
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  renderEphemeralList();
+  ephemeralModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
+}
+
+ephemeralForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const title = ephInputTitle.value.trim();
+  const year = Math.min(2046, Math.max(2027, Number(ephInputYear.value) || 2036));
+  const domain = DOMAINS.find((d) => d.id === ephInputDomain.value) || DOMAINS[0];
+  const author = ephInputAuthor.value.trim() || 'Visiteur';
+  const innovation = ephInputInnovation.value.trim();
+  if (!title || !innovation) return;
+
+  const newEntry = {
+    id: `user-${Date.now()}`,
+    title,
+    year,
+    domainId: domain.id,
+    domainShort: domain.shortName,
+    accent: domain.accent,
+    author,
+    innovation,
+    userCreated: true,
+  };
+
+  ephemeralEntries = [newEntry, ...ephemeralEntries];
+  safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
+  museum.updateEphemeralWall(ephemeralEntries);
+  museumAudio.playDiscover();
+  ephemeralForm.reset();
+  ephInputYear.value = '2038';
+  renderEphemeralList();
+});
 
 // --- Console de Téléportation (T) ---
 function renderTeleporterConsole() {
   const activeId = museum.getActiveRoomId();
 
-  // Carte Atrium Central
   teleporterAtriumSlot.innerHTML = `
     <div class="tp-atrium-banner ${activeId === 'atrium' ? 'current' : ''}">
       <div>
@@ -365,7 +610,6 @@ function renderTeleporterConsole() {
     teleportToRoom('atrium', { lockAfter: true });
   });
 
-  // Grille des 5 Blocs Thématiques
   teleporterGrid.innerHTML = '';
   for (const domain of DOMAINS) {
     const discoveredInDomain = domain.exhibits.filter((e) => discoveredIds.has(e.id)).length;
@@ -427,6 +671,7 @@ function openTeleporterModal() {
   hud.classList.remove('hidden');
   renderTeleporterConsole();
   teleporterModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
 }
 
 // --- Catalogue accessible (M) ---
@@ -520,11 +765,11 @@ function openDirectoryModal() {
   hud.classList.remove('hidden');
   renderDirectory();
   directoryModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
 }
 
 function startGuidedTour() {
   guidedMode = true;
-  // Reprendre au premier souvenir non encore préservé, ou au tout début (2006)
   const nextUndiscovered = ALL_EXHIBITS.find((e) => !discoveredIds.has(e.id)) || ALL_EXHIBITS[0];
   openExhibitModal(nextUndiscovered);
 }
@@ -533,38 +778,118 @@ function startGuidedTour() {
 document.getElementById('btn-enter').addEventListener('click', () => {
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
-  controls.lock();
+  updateTouchControlsVisibility();
+  if (!a11ySettings.touchControls) {
+    controls.lock();
+  }
 });
 
 document.getElementById('btn-start-guided').addEventListener('click', startGuidedTour);
 document.getElementById('btn-accessible').addEventListener('click', openDirectoryModal);
+document.getElementById('btn-overlay-help').addEventListener('click', openHelpModal);
+document.getElementById('btn-overlay-a11y').addEventListener('click', openA11yModal);
+
+document.getElementById('hud-room-btn').addEventListener('click', openTeleporterModal);
+document.getElementById('hud-progress-btn').addEventListener('click', () => {
+  if (discoveredIds.size >= ALL_EXHIBITS.length) {
+    closeAllModals();
+    celebrationModal.classList.remove('hidden');
+    updateTouchControlsVisibility();
+  } else {
+    openDirectoryModal();
+  }
+});
 
 document.getElementById('btn-teleporter').addEventListener('click', openTeleporterModal);
 document.getElementById('btn-directory').addEventListener('click', openDirectoryModal);
 document.getElementById('btn-guided').addEventListener('click', startGuidedTour);
+document.getElementById('btn-ephemeral').addEventListener('click', openEphemeralModal);
+document.getElementById('btn-help').addEventListener('click', openHelpModal);
+document.getElementById('btn-a11y').addEventListener('click', openA11yModal);
 
 const btnSound = document.getElementById('btn-sound');
 btnSound.addEventListener('click', () => {
   const muted = museumAudio.toggleMute();
   btnSound.textContent = muted ? '🔇' : '🔊';
+  updateAudioGuideButton(false);
 });
 
-document.getElementById('btn-close-modal').addEventListener('click', () => {
-  exhibitModal.classList.add('hidden');
-  guidedMode = false;
-});
-document.getElementById('btn-continue').addEventListener('click', () => {
-  exhibitModal.classList.add('hidden');
-  guidedMode = false;
-  controls.lock();
-});
-document.getElementById('btn-close-tp').addEventListener('click', () => {
-  teleporterModal.classList.add('hidden');
-});
-document.getElementById('btn-close-dir').addEventListener('click', () => {
-  directoryModal.classList.add('hidden');
+// Audio-guide bouton dans la fiche
+btnAudioGuide.addEventListener('click', () => {
+  if (!currentExhibit) return;
+  if (museumAudio.speaking) {
+    museumAudio.stopSpeech(updateAudioGuideButton);
+  } else {
+    museumAudio.speakExhibit(currentExhibit, updateAudioGuideButton);
+  }
 });
 
+// Boutons de fermeture modales
+document.getElementById('btn-close-modal').addEventListener('click', () => closeExhibitAndMaybeCelebrate(false));
+document.getElementById('btn-continue').addEventListener('click', () => closeExhibitAndMaybeCelebrate(true));
+document.getElementById('btn-close-tp').addEventListener('click', closeAllModals);
+document.getElementById('btn-close-dir').addEventListener('click', closeAllModals);
+document.getElementById('btn-close-eph').addEventListener('click', closeAllModals);
+document.getElementById('btn-close-help').addEventListener('click', closeAllModals);
+document.getElementById('btn-close-a11y').addEventListener('click', closeAllModals);
+
+// Actions rapides dans la fiche d'aide
+document.getElementById('btn-help-tp').addEventListener('click', openTeleporterModal);
+document.getElementById('btn-help-guided').addEventListener('click', startGuidedTour);
+document.getElementById('btn-help-a11y').addEventListener('click', openA11yModal);
+document.getElementById('btn-help-resume').addEventListener('click', () => {
+  closeAllModals();
+  if (!a11ySettings.touchControls) controls.lock();
+});
+
+// Actions dans l'Exposition Éphémère
+document.getElementById('btn-eph-go-atrium').addEventListener('click', () => {
+  teleportToRoom('atrium', {
+    customPos: [4.2, 1.7, 2.0],
+    customLookAt: [8.8, 2.35, 2.0],
+    lockAfter: true,
+    subtitleOverride: 'Exposition Éphémère • Vos Innovations de 2046',
+  });
+});
+
+// Actions dans Accessibilité
+optLargeText.addEventListener('change', () => {
+  a11ySettings.largeText = optLargeText.checked;
+  applyA11ySettings();
+});
+optHighContrast.addEventListener('change', () => {
+  a11ySettings.highContrast = optHighContrast.checked;
+  applyA11ySettings();
+});
+optReducedMotion.addEventListener('change', () => {
+  a11ySettings.reducedMotion = optReducedMotion.checked;
+  applyA11ySettings();
+});
+optTouchControls.addEventListener('change', () => {
+  a11ySettings.touchControls = optTouchControls.checked;
+  applyA11ySettings();
+});
+document.getElementById('btn-a11y-catalog').addEventListener('click', openDirectoryModal);
+document.getElementById('btn-a11y-done').addEventListener('click', closeAllModals);
+
+// Actions dans la Célébration 25/25
+interactPrompt.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (activeTarget) triggerTarget(activeTarget);
+});
+
+document.getElementById('btn-cel-ephemeral').addEventListener('click', openEphemeralModal);
+document.getElementById('btn-cel-atrium').addEventListener('click', () => {
+  teleportToRoom('atrium', {
+    customPos: [0, 1.7, 4.4],
+    customLookAt: [0, 1.9, 1.0],
+    lockAfter: true,
+    subtitleOverride: 'Le Prisme des Mémoires brille d’un halo doré !',
+  });
+});
+document.getElementById('btn-cel-close').addEventListener('click', closeAllModals);
+
+// Navigation chronologique dans la fiche
 btnPrevExhibit.addEventListener('click', () => {
   const id = btnPrevExhibit.dataset.targetId;
   const ex = ALL_EXHIBITS.find((e) => e.id === id);
@@ -584,33 +909,160 @@ controls.addEventListener('lock', () => {
 });
 
 controls.addEventListener('unlock', () => {
-  if (!anyModalOpen() && !isTeleporting) {
+  if (!anyModalOpen() && !isTeleporting && !a11ySettings.touchControls) {
     overlay.classList.remove('hidden');
+  }
+  updateTouchControlsVisibility();
+});
+
+// --- Déclenchement d'une interaction 3D (œuvre, téléporteur, mur éphémère, aide) ---
+function triggerTarget(target) {
+  if (!target) return;
+  if (target.type === 'exhibit') {
+    guidedMode = false;
+    openExhibitModal(target.exhibit);
+  } else if (target.type === 'teleporter') {
+    if (target.action === 'open-teleporter') {
+      openTeleporterModal();
+    } else if (target.targetRoomId) {
+      teleportToRoom(target.targetRoomId, { lockAfter: !a11ySettings.touchControls });
+    }
+  } else if (target.type === 'ephemeral') {
+    openEphemeralModal();
+  } else if (target.type === 'help') {
+    openHelpModal();
+  }
+}
+
+// --- Contrôles Tactiles : Joystick virtuel & Glisser pour regarder ---
+const joystickVec = { x: 0, y: 0 };
+let joyPointerId = null;
+
+function updateJoystickFromClient(clientX, clientY) {
+  const rect = joystickZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = rect.width * 0.36;
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > maxR) {
+    dx = (dx / dist) * maxR;
+    dy = (dy / dist) * maxR;
+  }
+  joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  joystickVec.x = dx / maxR;
+  joystickVec.y = -dy / maxR; // Haut du joystick = avancer
+}
+
+function resetJoystick() {
+  joyPointerId = null;
+  joystickVec.x = 0;
+  joystickVec.y = 0;
+  joystickKnob.style.transform = 'translate(-50%, -50%)';
+}
+
+joystickZone.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  joyPointerId = e.pointerId;
+  joystickZone.setPointerCapture(e.pointerId);
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+joystickZone.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== joyPointerId) return;
+  e.stopPropagation();
+  updateJoystickFromClient(e.clientX, e.clientY);
+});
+
+joystickZone.addEventListener('pointerup', (e) => {
+  if (e.pointerId === joyPointerId) resetJoystick();
+});
+joystickZone.addEventListener('pointercancel', resetJoystick);
+
+// Glisser sur le canvas pour tourner la caméra en mode tactile / souris libérée
+let lookPointerId = null;
+let lookStartX = 0;
+let lookStartY = 0;
+let lookLastX = 0;
+let lookLastY = 0;
+let lookMoved = false;
+
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (controls.isLocked || anyModalOpen() || !overlay.classList.contains('hidden') || isTeleporting) return;
+  if (e.pointerType === 'mouse' && !a11ySettings.touchControls) return;
+
+  lookPointerId = e.pointerId;
+  lookStartX = lookLastX = e.clientX;
+  lookStartY = lookLastY = e.clientY;
+  lookMoved = false;
+});
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== lookPointerId) return;
+  const dx = e.clientX - lookLastX;
+  const dy = e.clientY - lookLastY;
+  lookLastX = e.clientX;
+  lookLastY = e.clientY;
+
+  if (Math.hypot(e.clientX - lookStartX, e.clientY - lookStartY) > 6) {
+    lookMoved = true;
+  }
+
+  const sensitivity = 0.0042;
+  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  euler.setFromQuaternion(camera.quaternion);
+  euler.y -= dx * sensitivity;
+  euler.x = THREE.MathUtils.clamp(euler.x - dy * sensitivity, -Math.PI / 2.4, Math.PI / 2.4);
+  camera.quaternion.setFromEuler(euler);
+});
+
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== lookPointerId) return;
+  lookPointerId = null;
+  if (!lookMoved) {
+    handleDirectCanvasClick(e.clientX, e.clientY, false);
   }
 });
 
-// --- Déclenchement d'une interaction 3D (œuvre ou téléporteur) ---
-function triggerActiveTarget() {
-  if (!activeTarget) return;
-  if (activeTarget.type === 'exhibit') {
-    guidedMode = false;
-    openExhibitModal(activeTarget.exhibit);
-  } else if (activeTarget.type === 'teleporter') {
-    if (activeTarget.action === 'open-teleporter') {
-      openTeleporterModal();
-    } else if (activeTarget.targetRoomId) {
-      teleportToRoom(activeTarget.targetRoomId, { lockAfter: true });
-    }
+renderer.domElement.addEventListener('pointercancel', () => {
+  lookPointerId = null;
+});
+
+function handleDirectCanvasClick(clientX, clientY, lockIfMiss = true) {
+  const pointer = new THREE.Vector2(
+    (clientX / window.innerWidth) * 2 - 1,
+    -(clientY / window.innerHeight) * 2 + 1
+  );
+  const room = museum.getActiveRoom();
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(room.interactiveMeshes, false);
+  if (hits.length > 0 && hits[0].distance < 12) {
+    triggerTarget(hits[0].object.userData);
+  } else if (lockIfMiss && !a11ySettings.touchControls) {
+    controls.lock();
   }
 }
 
 // --- Contrôles Clavier & Raccourcis ---
 const keys = {};
 
+function isTypingInField(target) {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
 window.addEventListener('keydown', (e) => {
+  if (isTypingInField(e.target)) {
+    if (e.code === 'Escape') closeAllModals();
+    return;
+  }
+
   keys[e.code] = true;
 
-  // Navigation rapide dans une fiche ouverte avec Flèches Gauche/Droite
   if (!exhibitModal.classList.contains('hidden')) {
     if (e.code === 'ArrowLeft' && !btnPrevExhibit.disabled) {
       btnPrevExhibit.click();
@@ -621,8 +1073,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     if (e.code === 'Escape') {
-      exhibitModal.classList.add('hidden');
-      guidedMode = false;
+      closeExhibitAndMaybeCelebrate(false);
       return;
     }
   }
@@ -632,9 +1083,19 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Aide rapide [H]
+  if (e.code === 'KeyH') {
+    if (helpModal.classList.contains('hidden')) {
+      openHelpModal();
+    } else {
+      closeAllModals();
+    }
+    return;
+  }
+
   // Interaction [E]
   if (e.code === 'KeyE' && controls.isLocked && activeTarget) {
-    triggerActiveTarget();
+    triggerTarget(activeTarget);
     return;
   }
 
@@ -643,7 +1104,7 @@ window.addEventListener('keydown', (e) => {
     if (teleporterModal.classList.contains('hidden')) {
       openTeleporterModal();
     } else {
-      teleporterModal.classList.add('hidden');
+      closeAllModals();
     }
     return;
   }
@@ -653,7 +1114,17 @@ window.addEventListener('keydown', (e) => {
     if (directoryModal.classList.contains('hidden')) {
       openDirectoryModal();
     } else {
-      directoryModal.classList.add('hidden');
+      closeAllModals();
+    }
+    return;
+  }
+
+  // Exposition éphémère [I]
+  if (e.code === 'KeyI' && overlay.classList.contains('hidden')) {
+    if (ephemeralModal.classList.contains('hidden')) {
+      openEphemeralModal();
+    } else {
+      closeAllModals();
     }
     return;
   }
@@ -664,7 +1135,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Raccourcis directs de téléportation 0 (Atrium) et 1–5 (Blocs)
+  // Raccourcis directs 0 (Atrium) et 1–5 (Blocs)
   if (!anyModalOpen() && overlay.classList.contains('hidden')) {
     if (e.code === 'Digit0' || e.code === 'Numpad0') {
       teleportToRoom('atrium', { lockAfter: controls.isLocked });
@@ -683,30 +1154,18 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('click', (e) => {
   if (controls.isLocked && activeTarget) {
-    triggerActiveTarget();
+    triggerTarget(activeTarget);
     return;
   }
 
-  // Si on clique directement sur le canvas 3D hors modale (souris libérée)
   if (
     e.target === renderer.domElement &&
     !anyModalOpen() &&
     overlay.classList.contains('hidden') &&
-    !isTeleporting
+    !isTeleporting &&
+    !a11ySettings.touchControls
   ) {
-    const pointer = new THREE.Vector2(
-      (e.clientX / window.innerWidth) * 2 - 1,
-      -(e.clientY / window.innerHeight) * 2 + 1
-    );
-    const room = museum.getActiveRoom();
-    raycaster.setFromCamera(pointer, camera);
-    const hits = raycaster.intersectObjects(room.interactiveMeshes, false);
-    if (hits.length > 0 && hits[0].distance < 11) {
-      activeTarget = hits[0].object.userData;
-      triggerActiveTarget();
-    } else {
-      controls.lock();
-    }
+    handleDirectCanvasClick(e.clientX, e.clientY, true);
   }
 });
 
@@ -715,7 +1174,8 @@ const raycaster = new THREE.Raycaster();
 const screenCenter = new THREE.Vector2(0, 0);
 
 function updateInteractions() {
-  if (!controls.isLocked || isTeleporting) {
+  const canInteractCenter = (controls.isLocked || a11ySettings.touchControls) && !anyModalOpen() && overlay.classList.contains('hidden');
+  if (!canInteractCenter || isTeleporting) {
     activeTarget = null;
     crosshair.classList.remove('active');
     interactPrompt.classList.add('hidden');
@@ -727,10 +1187,9 @@ function updateInteractions() {
   const hits = raycaster.intersectObjects(room.interactiveMeshes, false);
 
   let found = null;
-  if (hits.length > 0 && hits[0].distance < 7.8) {
+  if (hits.length > 0 && hits[0].distance < 8.0) {
     found = hits[0].object.userData;
   } else {
-    // Vérifier si le visiteur se tient directement sur une dalle de téléportation
     for (const pad of room.teleporterPads) {
       const dx = camera.position.x - pad.x;
       const dz = camera.position.z - pad.z;
@@ -751,12 +1210,18 @@ function updateInteractions() {
     if (found.type === 'exhibit') {
       promptBadge.textContent = String(found.exhibit.year);
       promptText.textContent = found.exhibit.title;
-    } else {
+    } else if (found.type === 'teleporter') {
       promptBadge.textContent = 'Téléporteur';
       promptText.textContent =
         found.action === 'open-teleporter'
           ? 'Ouvrir la Console de Téléportation'
           : `Aller vers : ${found.label}`;
+    } else if (found.type === 'ephemeral') {
+      promptBadge.textContent = 'Éphémère';
+      promptText.textContent = found.label;
+    } else if (found.type === 'help') {
+      promptBadge.textContent = 'Aide';
+      promptText.textContent = found.label;
     }
     interactPrompt.classList.remove('hidden');
   } else {
@@ -773,21 +1238,28 @@ function animate() {
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.elapsedTime;
 
-  museum.updateAnimations(elapsed);
+  museum.updateAnimations(elapsed, a11ySettings.reducedMotion);
 
-  if (controls.isLocked && !isTeleporting) {
+  const canMove = (controls.isLocked || a11ySettings.touchControls) && !anyModalOpen() && overlay.classList.contains('hidden');
+  if (canMove && !isTeleporting) {
     const speed = (keys['ShiftLeft'] || keys['ShiftRight'] ? 7.2 : 4.5) * delta;
+
+    // Clavier
     if (keys['KeyW'] || keys['ArrowUp']) controls.moveForward(speed);
     if (keys['KeyS'] || keys['ArrowDown']) controls.moveForward(-speed);
     if (keys['KeyA'] || keys['ArrowLeft']) controls.moveRight(-speed);
     if (keys['KeyD'] || keys['ArrowRight']) controls.moveRight(speed);
 
-    // Maintien dans les limites architecturales de la salle active
+    // Joystick tactile
+    if (Math.abs(joystickVec.y) > 0.06) controls.moveForward(joystickVec.y * speed);
+    if (Math.abs(joystickVec.x) > 0.06) controls.moveRight(joystickVec.x * speed);
+
+    // Limites de la salle
     const room = museum.getActiveRoom();
     camera.position.x = THREE.MathUtils.clamp(camera.position.x, room.bounds.minX, room.bounds.maxX);
     camera.position.z = THREE.MathUtils.clamp(camera.position.z, room.bounds.minZ, room.bounds.maxZ);
 
-    // Évitement doux des obstacles circulaires (ex: socle central de l'Atrium)
+    // Évitement doux des obstacles circulaires (socles centraux)
     for (const obs of room.obstacles) {
       const dx = camera.position.x - obs.x;
       const dz = camera.position.z - obs.z;
@@ -805,15 +1277,17 @@ function animate() {
   renderer.render(scene, camera);
 }
 
-// Initialisation des composants UI
+// Initialisation
+initEphemeralDomainSelect();
 renderOverlayDomains();
+applyA11ySettings();
 updateProgressUI();
 updateRoomHud();
 renderTeleporterConsole();
 renderDirectory();
+renderEphemeralList();
 animate();
 
-// Redimensionnement
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();

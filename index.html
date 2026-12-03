@@ -2,7 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Musée des Réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,6 +20,14 @@
       <span class="prompt-key"><kbd>Clic</kbd> ou <kbd>E</kbd></span>
     </div>
 
+    <!-- Contrôles tactiles (affichés sur mobile/tablette ou via Accessibilité) -->
+    <div id="touch-controls" class="hidden" aria-label="Contrôles de déplacement tactiles">
+      <div id="joystick-zone" class="joystick-zone" role="application" aria-label="Joystick de déplacement">
+        <div id="joystick-knob" class="joystick-knob"></div>
+      </div>
+      <div class="touch-hint">Glissez sur l’écran pour regarder • Touchez un tableau ou portail</div>
+    </div>
+
     <!-- Voile lumineux de transition lors d'une téléportation -->
     <div id="teleport-veil" aria-hidden="true">
       <div class="teleport-veil-content">
@@ -32,17 +40,17 @@
     <!-- Bandeau HUD épuré -->
     <header id="hud" class="hidden" aria-label="Barre de navigation du musée">
       <div class="hud-left">
-        <div class="hud-pill hud-room">
+        <button id="hud-room-btn" class="hud-pill hud-room hud-pill-btn" type="button" title="Changer de salle (Téléporteur)">
           <span id="hud-room-dot" class="room-dot"></span>
           <span id="hud-room-name">Atrium Central</span>
-        </div>
-        <div class="hud-pill hud-progress" title="Souvenirs du futur préservés">
+        </button>
+        <button id="hud-progress-btn" class="hud-pill hud-progress hud-pill-btn" type="button" title="Progression des souvenirs du futur préservés">
           <span class="progress-icon">✦</span>
           <span id="hud-progress-label">0 / 25 mémoires</span>
           <span class="progress-track">
             <span id="hud-progress-bar" class="progress-fill"></span>
           </span>
-        </div>
+        </button>
       </div>
 
       <!-- Mini-timeline horizontale affichée dans chaque bloc thématique -->
@@ -62,6 +70,15 @@
         <button id="btn-guided" class="hud-btn" type="button" title="Lancer la visite guidée (G)">
           Visite guidée <kbd>G</kbd>
         </button>
+        <button id="btn-ephemeral" class="hud-btn" type="button" title="Exposition éphémère participative (I)">
+          ✨ Idées 2046
+        </button>
+        <button id="btn-help" class="hud-btn hud-btn-help" type="button" title="Fiche d'aide : comment ça marche (H)">
+          ? Aide <kbd>H</kbd>
+        </button>
+        <button id="btn-a11y" class="hud-btn hud-btn-icon" type="button" aria-label="Options d'accessibilité" title="Accessibilité">
+          ♿
+        </button>
         <button id="btn-sound" class="hud-btn hud-btn-icon" type="button" aria-label="Activer ou couper le son" title="Son">
           🔊
         </button>
@@ -78,27 +95,94 @@
 
         <h1 id="overlay-title">Musée des Réussites de l’Humanité</h1>
         <p class="subtitle">
-          Vos souvenirs de 2046 commencent déjà à s’effacer. Parcourez <strong>5 pavillons thématiques lumineux</strong>
-          reliés par <strong>téléporteur</strong>, chacun organisé en frise chronologique de gauche (passé) à droite
-          (futur imaginé), afin d’ancrer ces 25 innovations pour les générations futures.
+          Vos souvenirs de 2046 commencent à s’effacer. Parcourez <strong>5 pavillons thématiques lumineux</strong>
+          reliés par <strong>téléporteur</strong>, de gauche (passé) à droite (futur imaginé), pour révéler en couleurs
+          les 25 innovations et exposer vos propres idées de demain.
         </p>
 
         <div id="overlay-domains" class="overlay-domains" aria-label="Domaines du musée"></div>
 
         <div class="controls-grid">
-          <div class="control-item"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou Flèches — Marcher</div>
-          <div class="control-item"><kbd>Souris</kbd> — Regarder autour de soi</div>
-          <div class="control-item"><kbd>Clic</kbd> / <kbd>E</kbd> — Inspecter ou activer un téléporteur</div>
-          <div class="control-item"><kbd>T</kbd> Téléporteur • <kbd>M</kbd> Catalogue • <kbd>0</kbd>–<kbd>5</kbd> Accès direct</div>
+          <div class="control-item"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / Flèches ou Tactile — Marcher</div>
+          <div class="control-item"><kbd>Souris</kbd> ou Glisser — Regarder autour</div>
+          <div class="control-item"><kbd>Clic</kbd> / <kbd>E</kbd> — Inspecter ou activer un portail</div>
+          <div class="control-item"><kbd>T</kbd> Téléporteur • <kbd>M</kbd> Catalogue • <kbd>H</kbd> Aide</div>
         </div>
 
         <div class="overlay-buttons">
           <button id="btn-enter" class="btn-primary" type="button">Entrer dans le musée</button>
-          <button id="btn-start-guided" class="btn-outline" type="button">Lancer la visite guidée</button>
+          <button id="btn-start-guided" class="btn-outline" type="button">Visite guidée</button>
           <button id="btn-accessible" class="btn-ghost" type="button">Catalogue accessible</button>
+          <button id="btn-overlay-help" class="btn-ghost" type="button">? Comment ça marche</button>
+          <button id="btn-overlay-a11y" class="btn-ghost" type="button">♿ Accessibilité</button>
         </div>
       </div>
     </div>
+
+    <!-- Fiche d'aide complète et facilement accessible (H) -->
+    <aside id="help-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-card help-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Guide rapide • Accessible à tout moment avec la touche H</p>
+            <h2 id="help-title">Comment fonctionne le musée ?</h2>
+          </div>
+          <button id="btn-close-help" class="btn-close" type="button" aria-label="Fermer la fiche d'aide">✕</button>
+        </div>
+
+        <div class="help-grid">
+          <section class="help-block">
+            <div class="help-icon" style="background:#eff6ff;color:#2563eb">1</div>
+            <h3>Le principe & la frise</h3>
+            <ul>
+              <li>Le musée se compose d’un <strong>Atrium Central</strong> et de <strong>5 blocs thématiques</strong>.</li>
+              <li>Dans chaque bloc, la frise se lit de <strong>gauche (passé, 2006)</strong> vers <strong>droite (futur imaginé, 2046)</strong>.</li>
+              <li>Les tableaux du futur apparaissent <strong>voilés</strong> tant qu’ils ne sont pas inspectés : ouvrez chaque fiche pour les révéler en couleurs et préserver les <strong>25 mémoires</strong> !</li>
+            </ul>
+          </section>
+
+          <section class="help-block">
+            <div class="help-icon" style="background:#ecfdf5;color:#059669">2</div>
+            <h3>Se déplacer & interagir</h3>
+            <ul>
+              <li><strong>PC :</strong> <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou Flèches pour marcher (<kbd>Shift</kbd> pour accélérer), souris pour regarder, <kbd>Échap</kbd> pour libérer la souris.</li>
+              <li><strong>Inspecter :</strong> Visez un tableau (balise dorée = pas encore vu) puis faites <kbd>Clic</kbd> ou <kbd>E</kbd>.</li>
+              <li><strong>Mobile / Tactile :</strong> Utilisez le <strong>joystick</strong> en bas à gauche, glissez sur l’écran pour tourner et touchez directement un tableau ou portail.</li>
+            </ul>
+          </section>
+
+          <section class="help-block">
+            <div class="help-icon" style="background:#f5f3ff;color:#7c3aed">3</div>
+            <h3>Système de téléporteur</h3>
+            <ul>
+              <li><strong>Portails 3D :</strong> Cliquez ou appuyez sur <kbd>E</kbd> face aux arches lumineuses (ou marchez sur leur dalle) pour sauter d’un bloc à l’autre.</li>
+              <li><strong>Console instantanée :</strong> Appuyez sur <kbd>T</kbd> (ou le bouton <em>Téléporteur</em>) pour choisir un bloc ou sauter devant une année précise.</li>
+              <li><strong>Raccourcis directs :</strong> <kbd>0</kbd> Atrium, <kbd>1</kbd> à <kbd>5</kbd> pour les 5 grands domaines.</li>
+            </ul>
+          </section>
+
+          <section class="help-block">
+            <div class="help-icon" style="background:#fef3c7;color:#d97706">4</div>
+            <h3>Audio-guide, Accessibilité & Idées</h3>
+            <ul>
+              <li><strong>Audio-guide vocal :</strong> Sur chaque fiche d’innovation, cliquez sur <em>🔊 Écouter la fiche</em> pour l’entendre lue à voix haute.</li>
+              <li><strong>Visite guidée (<kbd>G</kbd>) & Catalogue (<kbd>M</kbd>) :</strong> Permettent d’explorer les 25 fiches facilement, même sans déplacement 3D.</li>
+              <li><strong>Accessibilité (♿) :</strong> Texte agrandi, contraste renforcé, réduction des animations et contrôles tactiles.</li>
+              <li><strong>Exposition éphémère (✨) :</strong> Ajoutez votre propre invention de 2046 sur le mur collaboratif de l’Atrium !</li>
+            </ul>
+          </section>
+        </div>
+
+        <div class="modal-footer help-footer">
+          <div class="help-quick-links">
+            <button id="btn-help-tp" class="btn-outline" type="button">✦ Ouvrir le Téléporteur</button>
+            <button id="btn-help-guided" class="btn-ghost" type="button">Lancer la visite guidée</button>
+            <button id="btn-help-a11y" class="btn-ghost" type="button">♿ Options d’accessibilité</button>
+          </div>
+          <button id="btn-help-resume" class="btn-primary" type="button">Compris, reprendre la visite</button>
+        </div>
+      </div>
+    </aside>
 
     <!-- Fiche détaillée d'une innovation -->
     <aside id="exhibit-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -110,7 +194,12 @@
             <span id="modal-era" class="pill pill-era"></span>
             <span id="modal-origin" class="pill pill-origin"></span>
           </div>
-          <button id="btn-close-modal" class="btn-close" type="button" aria-label="Fermer la fiche">✕</button>
+          <div class="modal-header-actions">
+            <button id="btn-audio-guide" class="btn-audio-guide" type="button" title="Lire cette fiche à voix haute">
+              🔊 Écouter la fiche
+            </button>
+            <button id="btn-close-modal" class="btn-close" type="button" aria-label="Fermer la fiche">✕</button>
+          </div>
         </div>
 
         <div class="exhibit-body">
@@ -176,7 +265,7 @@
       <div class="modal-card directory-card">
         <div class="modal-header">
           <div>
-            <p class="eyebrow">Accès universel • Lecture & Téléportation directe</p>
+            <p class="eyebrow">Accès universel • Lecture, Audio-guide & Téléportation directe</p>
             <h2 id="dir-title">Catalogue des Innovations (2006–2046)</h2>
           </div>
           <button id="btn-close-dir" class="btn-close" type="button" aria-label="Fermer le catalogue">✕</button>
@@ -184,6 +273,128 @@
 
         <div id="directory-filters" class="directory-filters" role="tablist" aria-label="Filtrer par domaine"></div>
         <div id="directory-content" class="directory-content"></div>
+      </div>
+    </aside>
+
+    <!-- Exposition Éphémère Participative ("Vos Innovations de 2046") -->
+    <aside id="ephemeral-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="eph-title">
+      <div class="modal-card ephemeral-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Exposition éphémère collaborative • Affichée en direct dans l’Atrium</p>
+            <h2 id="eph-title">Imaginez une innovation de 2046</h2>
+          </div>
+          <button id="btn-close-eph" class="btn-close" type="button" aria-label="Fermer l'exposition éphémère">✕</button>
+        </div>
+
+        <div class="ephemeral-layout">
+          <form id="ephemeral-form" class="ephemeral-form">
+            <h3>Exposer votre idée</h3>
+            <label>
+              <span>Nom de l’invention ou du projet *</span>
+              <input id="eph-input-title" type="text" maxlength="70" required placeholder="Ex : Lampadaires Bioluminescents" />
+            </label>
+            <div class="form-row-2">
+              <label>
+                <span>Année (2027–2046) *</span>
+                <input id="eph-input-year" type="number" min="2027" max="2046" value="2036" required />
+              </label>
+              <label>
+                <span>Grand domaine *</span>
+                <select id="eph-input-domain" required></select>
+              </label>
+            </div>
+            <label>
+              <span>Votre prénom, pseudo ou équipe *</span>
+              <input id="eph-input-author" type="text" maxlength="40" required placeholder="Ex : Équipe Orion" />
+            </label>
+            <label>
+              <span>Innovation ajoutée & bénéfice pour l’Humanité *</span>
+              <textarea id="eph-input-innovation" rows="3" maxlength="220" required placeholder="En quoi cette idée rend-elle le futur meilleur ?"></textarea>
+            </label>
+            <button type="submit" class="btn-primary">✨ Accrocher au mur du musée</button>
+          </form>
+
+          <div class="ephemeral-gallery-col">
+            <div class="ephemeral-gallery-head">
+              <h3>Mur des visiteurs (<span id="eph-count">0</span>)</h3>
+              <button id="btn-eph-go-atrium" class="btn-ghost btn-sm" type="button">Voir le mur en 3D</button>
+            </div>
+            <div id="ephemeral-list" class="ephemeral-list"></div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Menu d'Accessibilité Rapide -->
+    <aside id="a11y-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="a11y-title">
+      <div class="modal-card a11y-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Un musée ouvert à toutes et tous</p>
+            <h2 id="a11y-title">Options d’Accessibilité</h2>
+          </div>
+          <button id="btn-close-a11y" class="btn-close" type="button" aria-label="Fermer l'accessibilité">✕</button>
+        </div>
+
+        <div class="a11y-options">
+          <label class="a11y-toggle">
+            <div>
+              <strong>Texte agrandi</strong>
+              <p>Augmente la taille des textes dans les fiches, l’aide et le catalogue.</p>
+            </div>
+            <input id="opt-large-text" type="checkbox" />
+          </label>
+
+          <label class="a11y-toggle">
+            <div>
+              <strong>Contraste renforcé</strong>
+              <p>Accentue les bordures, contrastes et boutons pour une lecture maximale.</p>
+            </div>
+            <input id="opt-high-contrast" type="checkbox" />
+          </label>
+
+          <label class="a11y-toggle">
+            <div>
+              <strong>Réduire les animations</strong>
+              <p>Met en pause la rotation des sculptures 3D et supprime les effets de transition.</p>
+            </div>
+            <input id="opt-reduced-motion" type="checkbox" />
+          </label>
+
+          <label class="a11y-toggle">
+            <div>
+              <strong>Contrôles tactiles à l’écran (Joystick)</strong>
+              <p>Affiche un joystick virtuel pour se déplacer sans clavier (mobile, tablette ou souris).</p>
+            </div>
+            <input id="opt-touch-controls" type="checkbox" />
+          </label>
+        </div>
+
+        <div class="modal-footer a11y-footer">
+          <button id="btn-a11y-catalog" class="btn-outline" type="button">Ouvrir le Catalogue sans 3D</button>
+          <button id="btn-a11y-done" class="btn-primary" type="button">Enregistrer & fermer</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Modale de Célébration 25/25 mémoires préservées -->
+    <aside id="celebration-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="cel-title">
+      <div class="modal-card celebration-card">
+        <div class="cel-badge">✦ 25 / 25 MÉMOIRES PRÉSERVÉES ✦</div>
+        <h2 id="cel-title">Félicitations, Passeur d’Avenir !</h2>
+        <p class="subtitle">
+          Vous avez sauvé de l’oubli l’ensemble des 25 réussites de l’Humanité entre 2006 et 2046. Le
+          <strong>Prisme des Mémoires</strong> de l’Atrium rayonne désormais d’un halo doré !
+        </p>
+        <p class="cel-invite">
+          Il ne reste plus qu’une étape : ajouter votre propre vision de 2046 sur le mur collaboratif du musée.
+        </p>
+        <div class="overlay-buttons" style="justify-content:center">
+          <button id="btn-cel-ephemeral" class="btn-primary" type="button">✨ Exposer mon idée de 2046</button>
+          <button id="btn-cel-atrium" class="btn-outline" type="button">Voir le Prisme doré dans l’Atrium</button>
+          <button id="btn-cel-close" class="btn-ghost" type="button">Continuer la visite</button>
+        </div>
       </div>
     </aside>
 
