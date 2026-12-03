@@ -3,21 +3,67 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Musée des Réussites de l'Humanité (2006–2046)</title>
+    <title>Musée des Réussites de l'Humanité (2006–2046) — Nuit de l'Info 2026</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
-    <!-- Viseur central et invite d'interaction -->
+    <!-- Viseur central et invite contextuelle -->
     <div id="crosshair" aria-hidden="true"></div>
     <div id="interact-prompt" class="hidden" role="status" aria-live="polite">
-      Cliquez ou appuyez sur <kbd>E</kbd> pour explorer : <strong id="prompt-title"></strong>
+      <span id="prompt-badge" class="prompt-badge"></span>
+      <span id="prompt-text"></span>
+      <span class="prompt-key"><kbd>Clic</kbd> ou <kbd>E</kbd></span>
     </div>
 
-    <!-- Bandeau HUD discret en haut -->
-    <header id="hud" class="hidden">
-      <div class="hud-badge">Nuit de l'Info 2026 • 2006–2046</div>
+    <!-- Voile lumineux de transition lors d'une téléportation -->
+    <div id="teleport-veil" aria-hidden="true">
+      <div class="teleport-veil-content">
+        <p id="veil-eyebrow" class="veil-eyebrow">Téléportation en cours</p>
+        <h2 id="veil-title"></h2>
+        <p id="veil-subtitle"></p>
+      </div>
+    </div>
+
+    <!-- Bandeau HUD épuré -->
+    <header id="hud" class="hidden" aria-label="Barre de navigation du musée">
+      <div class="hud-left">
+        <div class="hud-pill hud-room">
+          <span id="hud-room-dot" class="room-dot"></span>
+          <span id="hud-room-name">Atrium Central</span>
+        </div>
+        <div class="hud-pill hud-progress" title="Souvenirs du futur préservés">
+          <span class="progress-icon">✦</span>
+          <span id="hud-progress-label">0 / 25 mémoires</span>
+          <span class="progress-track">
+            <span id="hud-progress-bar" class="progress-fill"></span>
+          </span>
+        </div>
+      </div>
+
+      <!-- Mini-timeline horizontale affichée dans chaque bloc thématique -->
+      <nav id="hud-timeline" class="hud-timeline hidden" aria-label="Frise chronologique de la salle">
+        <span class="timeline-end">Passé</span>
+        <div id="hud-timeline-nodes" class="timeline-nodes"></div>
+        <span class="timeline-end timeline-future">Futur 2046</span>
+      </nav>
+
       <div class="hud-actions">
-        <button id="btn-directory" type="button" title="Liste accessible des œuvres (Touche M)">
-          Catalogue accessible (M)
+        <button id="btn-teleporter" class="hud-btn hud-btn-accent" type="button" title="Ouvrir le téléporteur (T)">
+          ✦ Téléporteur <kbd>T</kbd>
+        </button>
+        <button id="btn-directory" class="hud-btn" type="button" title="Catalogue accessible (M)">
+          Catalogue <kbd>M</kbd>
+        </button>
+        <button id="btn-guided" class="hud-btn" type="button" title="Lancer la visite guidée (G)">
+          Visite guidée <kbd>G</kbd>
+        </button>
+        <button id="btn-sound" class="hud-btn hud-btn-icon" type="button" aria-label="Activer ou couper le son" title="Son">
+          🔊
         </button>
       </div>
     </header>
@@ -25,56 +71,119 @@
     <!-- Écran d'accueil / pause -->
     <div id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
       <div class="overlay-card">
-        <p class="eyebrow">La Nuit de l'Info 2026 — 20ᵉ édition</p>
-        <h1 id="overlay-title">Musée des Réussites de l'Humanité</h1>
+        <div class="overlay-top-row">
+          <p class="eyebrow">La Nuit de l’Info 2026 — 20ᵉ édition</p>
+          <span class="era-chip">2006 ──▶ 2046</span>
+        </div>
+
+        <h1 id="overlay-title">Musée des Réussites de l’Humanité</h1>
         <p class="subtitle">
-          De retour de 2046, explorez les inventions, hasards heureux et aventures humaines qui ont façonné notre avenir entre 2006 et 2046.
+          Vos souvenirs de 2046 commencent déjà à s’effacer. Parcourez <strong>5 pavillons thématiques lumineux</strong>
+          reliés par <strong>téléporteur</strong>, chacun organisé en frise chronologique de gauche (passé) à droite
+          (futur imaginé), afin d’ancrer ces 25 innovations pour les générations futures.
         </p>
 
+        <div id="overlay-domains" class="overlay-domains" aria-label="Domaines du musée"></div>
+
         <div class="controls-grid">
-          <div><kbd>Z</kbd> <kbd>Q</kbd> <kbd>S</kbd> <kbd>D</kbd> ou Flèches — Se déplacer</div>
-          <div><kbd>Souris</kbd> — Regarder autour de soi</div>
-          <div><kbd>Clic</kbd> ou <kbd>E</kbd> — Inspecter une œuvre</div>
-          <div><kbd>Échap</kbd> — Libérer la souris / Menu</div>
+          <div class="control-item"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> ou Flèches — Marcher</div>
+          <div class="control-item"><kbd>Souris</kbd> — Regarder autour de soi</div>
+          <div class="control-item"><kbd>Clic</kbd> / <kbd>E</kbd> — Inspecter ou activer un téléporteur</div>
+          <div class="control-item"><kbd>T</kbd> Téléporteur • <kbd>M</kbd> Catalogue • <kbd>0</kbd>–<kbd>5</kbd> Accès direct</div>
         </div>
 
         <div class="overlay-buttons">
           <button id="btn-enter" class="btn-primary" type="button">Entrer dans le musée</button>
-          <button id="btn-accessible" class="btn-secondary" type="button">
-            Mode catalogue accessible
-          </button>
+          <button id="btn-start-guided" class="btn-outline" type="button">Lancer la visite guidée</button>
+          <button id="btn-accessible" class="btn-ghost" type="button">Catalogue accessible</button>
         </div>
       </div>
     </div>
 
-    <!-- Fiche détaillée d'une œuvre -->
+    <!-- Fiche détaillée d'une innovation -->
     <aside id="exhibit-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="modal-card">
+      <div class="modal-card exhibit-card">
         <div class="modal-header">
-          <span id="modal-year" class="pill"></span>
-          <span id="modal-category" class="pill pill-outline"></span>
+          <div class="modal-pills">
+            <span id="modal-domain" class="pill pill-domain"></span>
+            <span id="modal-year" class="pill pill-year"></span>
+            <span id="modal-era" class="pill pill-era"></span>
+            <span id="modal-origin" class="pill pill-origin"></span>
+          </div>
           <button id="btn-close-modal" class="btn-close" type="button" aria-label="Fermer la fiche">✕</button>
         </div>
-        <h2 id="modal-title"></h2>
-        <p id="modal-summary" class="modal-summary"></p>
-        <p id="modal-details" class="modal-details"></p>
-        <div class="modal-footer">
+
+        <div class="exhibit-body">
+          <div class="exhibit-visual-col">
+            <figure class="exhibit-figure">
+              <img id="modal-image" alt="" />
+              <figcaption id="modal-release-date"></figcaption>
+            </figure>
+            <div id="modal-memory-badge" class="memory-badge">✓ Souvenir ancré dans la mémoire du musée</div>
+          </div>
+
+          <div class="exhibit-text-col">
+            <h2 id="modal-title"></h2>
+            <p id="modal-summary" class="modal-summary"></p>
+            <p id="modal-description" class="modal-details"></p>
+
+            <div class="callout callout-innovation">
+              <div class="callout-label">✦ Innovation ajoutée</div>
+              <p id="modal-innovation"></p>
+            </div>
+
+            <div class="callout callout-impact">
+              <div class="callout-label">Impact sur l’Humanité</div>
+              <p id="modal-impact"></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer exhibit-footer">
+          <div class="timeline-step-nav">
+            <button id="btn-prev-exhibit" class="btn-ghost" type="button">← Étape précédente</button>
+            <span id="modal-step-indicator" class="step-indicator"></span>
+            <button id="btn-next-exhibit" class="btn-ghost" type="button">Étape suivante →</button>
+          </div>
           <button id="btn-continue" class="btn-primary" type="button">Reprendre la visite</button>
         </div>
       </div>
     </aside>
 
-    <!-- Catalogue accessible (navigation sans 3D / téléportation) -->
+    <!-- Console Téléporteur (T) -->
+    <aside id="teleporter-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tp-title">
+      <div class="modal-card teleporter-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Navigation instantanée sans longs couloirs</p>
+            <h2 id="tp-title">Console de Téléportation</h2>
+          </div>
+          <button id="btn-close-tp" class="btn-close" type="button" aria-label="Fermer le téléporteur">✕</button>
+        </div>
+
+        <p class="modal-intro">
+          Choisissez un pavillon thématique ou cliquez directement sur une année précise pour vous téléporter devant
+          l’innovation correspondante.
+        </p>
+
+        <div id="teleporter-atrium-slot"></div>
+        <div id="teleporter-grid" class="teleporter-grid"></div>
+      </div>
+    </aside>
+
+    <!-- Catalogue accessible & frises par domaine (M) -->
     <aside id="directory-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="dir-title">
       <div class="modal-card directory-card">
         <div class="modal-header">
-          <h2 id="dir-title">Catalogue des œuvres (2006–2046)</h2>
+          <div>
+            <p class="eyebrow">Accès universel • Lecture & Téléportation directe</p>
+            <h2 id="dir-title">Catalogue des Innovations (2006–2046)</h2>
+          </div>
           <button id="btn-close-dir" class="btn-close" type="button" aria-label="Fermer le catalogue">✕</button>
         </div>
-        <p class="dir-intro">
-          Sélectionnez une œuvre pour lire sa fiche ou vous téléporter directement devant elle dans le musée.
-        </p>
-        <ul id="directory-list" class="directory-list"></ul>
+
+        <div id="directory-filters" class="directory-filters" role="tablist" aria-label="Filtrer par domaine"></div>
+        <div id="directory-content" class="directory-content"></div>
       </div>
     </aside>
 
