@@ -178,39 +178,26 @@ npm start
 - **Endpoint MCP (Streamable HTTP)** : `http://localhost:3000/mcp`
 - **Health check** : `http://localhost:3000/health`
 
-#### Déploiement gratuit en ligne sur Render.com (prêt à l’emploi via [`render.yaml`](render.yaml))
-1. Poussez ce dépôt sur GitHub.
-2. Sur [render.com](https://render.com) → **New +** → **Web Service** (ou **Blueprint** qui détecte automatiquement `render.yaml`) → sélectionnez votre dépôt.
-3. Configuration :
-   - **Build Command** : `npm install && npm run build`
-   - **Start Command** : `npm start`
-   - **Plan** : `Free`
-   - *(Optionnel)* Variable d’environnement `MCP_API_KEY` pour protéger les écritures.
-4. Vous obtenez une URL publique HTTPS `https://<votre-app>.onrender.com` (site) et **`https://<votre-app>.onrender.com/mcp`** (serveur MCP en ligne).
+
 
 ### 6.4. Brancher un client MCP facilement
 
 #### A. En ligne / HTTP (Streamable HTTP) — **Claude Code**, **Cursor** ou **MCP Inspector**
 - **Claude Code (CLI)** :
   ```bash
-  claude mcp add --transport http musee-2046 https://<votre-app>.onrender.com/mcp
+  claude mcp add --transport http musee-2046 https://nuit-de-l-info-2026.onrender.com/mcp
   ```
-  *(En local : remplacez par `http://localhost:3000/mcp`. Si `MCP_API_KEY` est configurée, ajoutez `--header "Authorization: Bearer VOTRE_CLE"`.)*
 - **Cursor** (`.cursor/mcp.json`) ou **client MCP HTTP générique** :
   ```json
   {
     "mcpServers": {
       "musee-2046": {
-        "url": "https://<votre-app>.onrender.com/mcp"
+        "url": "https://nuit-de-l-info-2026.onrender.com/mcp"
       }
     }
   }
   ```
-- **MCP Inspector** (test rapide visuel) :
-  ```bash
-  npx @modelcontextprotocol/inspector
-  ```
-  Choisissez **Streamable HTTP** et entrez `http://localhost:3000/mcp` (ou votre URL Render).
+
 
 #### B. En local direct (transport `stdio`) — **Claude Desktop**
 Dans `claude_desktop_config.json` :
