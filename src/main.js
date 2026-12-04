@@ -2,15 +2,31 @@ import './style.css';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { ATRIUM_INFO, DOMAINS, ALL_EXHIBITS } from './data/domains.js';
+import { ANOMALIES, ARCHIVE_ZERO_EPILOGUE } from './data/anomalies.js';
 import { getExhibitArtworkUrl } from './art/illustrations.js';
 import { buildModularMuseum } from './scene/museumBuilder.js';
+import { FRESCO_DEFINITIONS, getFrescoAssets } from './scene/frescoes.js';
 import { museumAudio } from './audio/sound.js';
 
-// --- Stockage persistant (Mémoires, Exposition Éphémère, Accessibilité) ---
+// --- Stockage persistant (Mémoires, Exposition Éphémère, Accessibilité, Enquête) ---
 const STORAGE_DISCOVERED = 'musee_humanite_2046_discovered';
 const STORAGE_EPHEMERAL = 'musee_humanite_2046_ephemeral';
 const STORAGE_A11Y = 'musee_humanite_2046_a11y';
 const STORAGE_CELEBRATED = 'musee_humanite_2046_celebrated';
+const STORAGE_ANOMALIES = 'musee_humanite_2046_anomalies';
+
+const ANOMALY_EPHEMERAL_SEED = {
+  id: 'seed-anomaly-2047',
+  title: 'Protocole d’Oubli Sélectif — Note Hors Registre',
+  year: 2047,
+  domainId: 'informatique',
+  domainShort: 'Bloc 06 [?]',
+  accent: '#475569',
+  author: 'Archiviste N. — Bloc 06',
+  innovation:
+    'Archive résiduelle hors fenêtre 2006–2046 : comparez le Plan des Pavillons de l’Atrium avant la prochaine purge MNÉMOS.',
+  userCreated: false,
+};
 
 const DEFAULT_EPHEMERAL = [
   {
@@ -35,6 +51,7 @@ const DEFAULT_EPHEMERAL = [
     innovation: 'Des serres de quartier connectées partagent gratuitement des variétés résistantes à la sécheresse et leurs savoirs de culture.',
     userCreated: false,
   },
+  ANOMALY_EPHEMERAL_SEED,
 ];
 
 function safeReadJson(key, fallback) {
@@ -55,10 +72,19 @@ function safeWriteJson(key, value) {
   }
 }
 
-const discoveredIds = new Set(Array.isArray(safeReadJson(STORAGE_DISCOVERED, [])) ? safeReadJson(STORAGE_DISCOVERED, []) : []);
+// Index O(1) pour éviter les recherches .find() linéaires répétées (GS-CPU-01)
+const EXHIBIT_BY_ID = new Map(ALL_EXHIBITS.map((e) => [e.id, e]));
+
+// Lecture unique par clé localStorage (GS-IO-02)
+const rawDiscovered = safeReadJson(STORAGE_DISCOVERED, []);
+const discoveredIds = new Set(Array.isArray(rawDiscovered) ? rawDiscovered : []);
+const rawSolvedAnomalies = safeReadJson(STORAGE_ANOMALIES, []);
+const solvedAnomalies = new Set(Array.isArray(rawSolvedAnomalies) ? rawSolvedAnomalies : []);
 let ephemeralEntries = safeReadJson(STORAGE_EPHEMERAL, DEFAULT_EPHEMERAL);
 if (!Array.isArray(ephemeralEntries) || ephemeralEntries.length === 0) {
   ephemeralEntries = [...DEFAULT_EPHEMERAL];
+} else if (!ephemeralEntries.some((e) => e.id === ANOMALY_EPHEMERAL_SEED.id)) {
+  ephemeralEntries = [...ephemeralEntries, ANOMALY_EPHEMERAL_SEED];
 }
 
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -72,14 +98,14 @@ const a11ySettings = {
 };
 let alreadyCelebrated = Boolean(safeReadJson(STORAGE_CELEBRATED, false));
 
-// --- Initialisation Three.js ---
+// --- Initialisation Three.js (GS-3D-04 : DPR plafonné à 1.5) ---
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 100);
 camera.rotation.order = 'YXZ';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
@@ -116,6 +142,8 @@ const teleportVeil = document.getElementById('teleport-veil');
 const veilEyebrow = document.getElementById('veil-eyebrow');
 const veilTitle = document.getElementById('veil-title');
 const veilSubtitle = document.getElementById('veil-subtitle');
+const mcpToast = document.getElementById('mcp-toast');
+const mcpToastText = document.getElementById('mcp-toast-text');
 
 const helpModal = document.getElementById('help-modal');
 
@@ -135,6 +163,8 @@ const modalStepIndicator = document.getElementById('modal-step-indicator');
 const btnPrevExhibit = document.getElementById('btn-prev-exhibit');
 const btnNextExhibit = document.getElementById('btn-next-exhibit');
 const btnAudioGuide = document.getElementById('btn-audio-guide');
+const audioTranscriptBox = document.getElementById('audio-transcript-box');
+const audioTranscriptText = document.getElementById('audio-transcript-text');
 
 const teleporterModal = document.getElementById('teleporter-modal');
 const teleporterAtriumSlot = document.getElementById('teleporter-atrium-slot');
@@ -160,6 +190,20 @@ const optHighContrast = document.getElementById('opt-high-contrast');
 const optReducedMotion = document.getElementById('opt-reduced-motion');
 const optTouchControls = document.getElementById('opt-touch-controls');
 
+const frescoModal = document.getElementById('fresco-modal');
+const frescoModalEyebrow = document.getElementById('fresco-modal-eyebrow');
+const frescoModalTitle = document.getElementById('fresco-modal-title');
+const frescoModalSubtitle = document.getElementById('fresco-modal-subtitle');
+const frescoModalImage = document.getElementById('fresco-modal-image');
+
+const investigationModal = document.getElementById('investigation-modal');
+const invProgressText = document.getElementById('inv-progress-text');
+const invProgressBar = document.getElementById('inv-progress-bar');
+const invEpilogueSlot = document.getElementById('inv-epilogue-slot');
+const invList = document.getElementById('inv-list');
+const btnInvestigationHud = document.getElementById('btn-investigation');
+const hudAnomalyCount = document.getElementById('hud-anomaly-count');
+
 const celebrationModal = document.getElementById('celebration-modal');
 
 const ALL_MODALS = [
@@ -169,10 +213,16 @@ const ALL_MODALS = [
   directoryModal,
   ephemeralModal,
   a11yModal,
+  frescoModal,
+  investigationModal,
   celebrationModal,
 ];
 
 let currentExhibit = null;
+let currentFrescoId = null;
+let focusedAnomalyId = null;
+const revealedExtraClues = new Set();
+const expandedAnomalies = new Set();
 let activeTarget = null;
 let directoryFilter = 'all';
 let isTeleporting = false;
@@ -205,8 +255,11 @@ function updateTouchControlsVisibility() {
 // --- Gestion des modales ---
 function closeAllModals() {
   museumAudio.stopSpeech(updateAudioGuideButton);
+  audioTranscriptBox.classList.add('hidden');
+  audioTranscriptBox.classList.remove('glitch');
   for (const m of ALL_MODALS) m.classList.add('hidden');
   updateTouchControlsVisibility();
+  requestRender();
 }
 
 function anyModalOpen() {
@@ -246,8 +299,16 @@ function updateRoomHud() {
   }
 }
 
+const TIMELINE_X_POSITIONS = [-8.6, -4.3, 0.0, 4.3, 8.6];
+let hudTimelineChips = [];
+let lastNearestIdx = -1;
+let directoryDirty = true;
+let teleporterDirty = true;
+
 function renderHudTimeline(domain) {
   hudTimelineNodes.innerHTML = '';
+  hudTimelineChips = [];
+  lastNearestIdx = -1;
   domain.exhibits.forEach((ex, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -261,26 +322,31 @@ function renderHudTimeline(domain) {
       teleportToExhibit(ex.id, false);
     });
     hudTimelineNodes.appendChild(btn);
+    hudTimelineChips.push(btn);
   });
 }
 
 function updateNearestTimelineHighlight() {
   const room = museum.getActiveRoom();
-  if (!room || room.id === 'atrium') return;
-  const xPositions = [-8.6, -4.3, 0.0, 4.3, 8.6];
+  if (!room || room.id === 'atrium' || hudTimelineChips.length === 0) return;
   let nearestIdx = 0;
   let minDist = Infinity;
-  xPositions.forEach((px, idx) => {
-    const dist = Math.abs(camera.position.x - px);
+  for (let idx = 0; idx < TIMELINE_X_POSITIONS.length; idx++) {
+    const dist = Math.abs(camera.position.x - TIMELINE_X_POSITIONS[idx]);
     if (dist < minDist) {
       minDist = dist;
       nearestIdx = idx;
     }
-  });
-  const chips = hudTimelineNodes.querySelectorAll('.hud-tl-chip');
-  chips.forEach((chip, idx) => {
-    chip.classList.toggle('nearest', idx === nearestIdx);
-  });
+  }
+  // Garde de changement d'état (GS-DOM-01) : aucune écriture DOM si l'étape la plus proche est inchangée
+  if (nearestIdx === lastNearestIdx) return;
+  if (lastNearestIdx >= 0 && hudTimelineChips[lastNearestIdx]) {
+    hudTimelineChips[lastNearestIdx].classList.remove('nearest');
+  }
+  if (hudTimelineChips[nearestIdx]) {
+    hudTimelineChips[nearestIdx].classList.add('nearest');
+  }
+  lastNearestIdx = nearestIdx;
 }
 
 // --- Puces des 5 domaines sur l'écran d'accueil ---
@@ -300,10 +366,10 @@ function renderOverlayDomains() {
   }
 }
 
-// --- Téléportation avec transition lumineuse (respecte Réduction d'animations) ---
+// --- Téléportation avec transition lumineuse (construction paresseuse GS-3D-03) ---
 function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAfter = true, subtitleOverride = null } = {}) {
   if (isTeleporting) return;
-  const targetRoom = museum.rooms.get(roomId);
+  const targetRoom = museum.ensureRoomBuilt(roomId);
   if (!targetRoom) return;
 
   isTeleporting = true;
@@ -330,8 +396,10 @@ function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAft
     camera.lookAt(...spawnLook);
 
     updateRoomHud();
-    renderTeleporterConsole();
+    teleporterDirty = true;
+    if (!teleporterModal.classList.contains('hidden')) renderTeleporterConsole();
     updateTouchControlsVisibility();
+    requestRender();
   };
 
   if (a11ySettings.reducedMotion) {
@@ -365,15 +433,15 @@ function teleportToRoom(roomId, { customPos = null, customLookAt = null, lockAft
   }, 210);
 }
 
-function teleportToExhibit(exhibitId, openCardAfter = false) {
+function teleportToExhibit(exhibitId, openCardAfter = false, allowLock = true) {
   const vp = museum.exhibitViewpoints.get(exhibitId);
-  const exhibit = ALL_EXHIBITS.find((e) => e.id === exhibitId);
+  const exhibit = EXHIBIT_BY_ID.get(exhibitId);
   if (!vp || !exhibit) return;
 
   teleportToRoom(vp.roomId, {
     customPos: vp.pos,
     customLookAt: vp.lookAt,
-    lockAfter: !openCardAfter,
+    lockAfter: allowLock && !openCardAfter,
     subtitleOverride: `${exhibit.year} — ${exhibit.title}`,
   });
 
@@ -404,8 +472,11 @@ function openExhibitModal(exhibit) {
 
     updateProgressUI();
     updateRoomHud();
-    renderTeleporterConsole();
-    renderDirectory();
+    // Rendu paresseux des modales fermées (GS-DOM-03)
+    teleporterDirty = true;
+    directoryDirty = true;
+    if (!teleporterModal.classList.contains('hidden')) renderTeleporterConsole();
+    if (!directoryModal.classList.contains('hidden')) renderDirectory();
   }
 
   const vp = museum.exhibitViewpoints.get(exhibit.id);
@@ -416,6 +487,7 @@ function openExhibitModal(exhibit) {
     }
     camera.position.set(...vp.pos);
     camera.lookAt(...vp.lookAt);
+    requestRender();
   }
 
   const eraLabel =
@@ -443,7 +515,11 @@ function openExhibitModal(exhibit) {
   modalInnovation.textContent = exhibit.innovationAdded;
   modalImpact.textContent = exhibit.impact;
 
-  btnAudioGuide.classList.toggle('hidden', !museumAudio.isSpeechSupported());
+  // Toujours accessible (synthèse vocale ou transcription cadencée en direct)
+  btnAudioGuide.classList.remove('hidden');
+  audioTranscriptBox.classList.add('hidden');
+  audioTranscriptBox.classList.remove('glitch');
+  audioTranscriptText.textContent = '';
 
   const list = guidedMode
     ? ALL_EXHIBITS
@@ -477,6 +553,209 @@ function closeExhibitAndMaybeCelebrate(lockAfter = false) {
   }
   if (lockAfter && !a11ySettings.touchControls) {
     controls.lock();
+  }
+}
+
+// --- Visionneuse HD des Fresques Murales ---
+function teleportToFresco(frescoId, openViewerAfter = false, allowLock = true) {
+  const vp = museum.frescoViewpoints.get(frescoId);
+  const asset = getFrescoAssets(frescoId);
+  if (!vp || !asset) return;
+
+  teleportToRoom(vp.roomId, {
+    customPos: vp.pos,
+    customLookAt: vp.lookAt,
+    lockAfter: allowLock && !openViewerAfter,
+    subtitleOverride: `Fresque • ${asset.def.title}`,
+  });
+
+  if (openViewerAfter) {
+    setTimeout(() => openFrescoModal(frescoId), a11ySettings.reducedMotion ? 20 : 440);
+  }
+}
+
+function openFrescoModal(frescoId) {
+  const asset = getFrescoAssets(frescoId);
+  if (!asset) return;
+  if (controls.isLocked) controls.unlock();
+  currentFrescoId = frescoId;
+
+  frescoModalEyebrow.textContent = `${asset.def.roomLabel} • ${asset.def.eyebrow}`;
+  frescoModalTitle.textContent = asset.def.title;
+  frescoModalSubtitle.textContent = asset.def.subtitle;
+  frescoModalImage.src = asset.getDataUrl();
+  frescoModalImage.alt = `${asset.def.title} — ${asset.def.subtitle}`;
+
+  closeAllModals();
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  frescoModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
+}
+
+// --- Carnet d'Enquête & Veille Critique (N) ---
+function updateInvestigationUI() {
+  const solvedCount = solvedAnomalies.size;
+  const total = ANOMALIES.length;
+  const isComplete = solvedCount >= total;
+
+  hudAnomalyCount.textContent = isComplete ? `★ ${solvedCount}/${total}` : `${solvedCount}/${total}`;
+  btnInvestigationHud.classList.toggle('complete', isComplete);
+}
+
+function renderInvestigationModal() {
+  const solvedCount = solvedAnomalies.size;
+  const total = ANOMALIES.length;
+  const isComplete = solvedCount >= total;
+
+  invProgressText.textContent = isComplete
+    ? `★ ${solvedCount} / ${total} anomalies démasquées — Archive #00 débloquée !`
+    : `${solvedCount} / ${total} anomalies démasquées`;
+  invProgressBar.style.width = `${Math.round((solvedCount / total) * 100)}%`;
+
+  if (isComplete) {
+    invEpilogueSlot.innerHTML = `
+      <section class="inv-epilogue" aria-live="polite">
+        <div class="inv-epilogue-code">${ARCHIVE_ZERO_EPILOGUE.code}</div>
+        <h3>${ARCHIVE_ZERO_EPILOGUE.title}</h3>
+        ${ARCHIVE_ZERO_EPILOGUE.paragraphs.map((p) => `<p>${p}</p>`).join('')}
+      </section>
+    `;
+  } else {
+    invEpilogueSlot.innerHTML = '';
+  }
+
+  invList.innerHTML = '';
+  for (const anomaly of ANOMALIES) {
+    const isSolved = solvedAnomalies.has(anomaly.id);
+    const isFocused = focusedAnomalyId === anomaly.id;
+    const isExpanded = expandedAnomalies.has(anomaly.id);
+    const showClue2 = revealedExtraClues.has(anomaly.id);
+
+    const card = document.createElement('article');
+    card.className = `inv-item ${isSolved ? 'solved' : ''} ${isFocused && !isSolved ? 'focused' : ''}`;
+    card.dataset.anomalyId = anomaly.id;
+
+    if (isSolved) {
+      card.innerHTML = `
+        <div class="inv-item-head">
+          <div class="inv-item-badges">
+            <span class="inv-num">✓ Signal #0${anomaly.number} résolu</span>
+            <span class="inv-room-tag">${anomaly.roomLabel} • ${anomaly.category}</span>
+          </div>
+          <button type="button" class="btn-ghost btn-sm btn-inv-go">Aller dans la salle</button>
+        </div>
+        <h3>${anomaly.solvedTitle}</h3>
+        <div class="inv-explanation">${anomaly.explanation}</div>
+      `;
+      card.querySelector('.btn-inv-go').addEventListener('click', () => {
+        teleportToRoom(anomaly.roomId, { lockAfter: true });
+      });
+    } else {
+      card.innerHTML = `
+        <div class="inv-item-head">
+          <div class="inv-item-badges">
+            <span class="inv-num">Signal #0${anomaly.number}</span>
+            <span class="inv-room-tag">${anomaly.roomLabel}</span>
+          </div>
+          <div class="inv-item-actions">
+            <button type="button" class="btn-ghost btn-sm btn-inv-go">Aller dans la salle</button>
+            <button type="button" class="btn-ghost btn-sm btn-inv-hint">
+              ${showClue2 ? 'Indice affiché' : 'Indice supplémentaire'}
+            </button>
+            <button type="button" class="btn-outline btn-sm btn-inv-toggle">
+              ${isExpanded ? 'Masquer l’hypothèse' : 'Consigner mon observation'}
+            </button>
+          </div>
+        </div>
+        <h3>${anomaly.mysteryTitle}</h3>
+        <p class="inv-clue"><strong>Piste d’observation :</strong> ${anomaly.clue1}</p>
+        ${showClue2 ? `<div class="inv-clue-extra"><strong>Indice supplémentaire :</strong> ${anomaly.clue2}</div>` : ''}
+        <div class="inv-quiz ${isExpanded ? '' : 'hidden'}">
+          <p class="inv-question">${anomaly.question}</p>
+          <div class="inv-choices">
+            ${anomaly.choices
+              .map(
+                (ch) => `
+              <button type="button" class="inv-choice-btn" data-choice-id="${ch.id}">
+                ${ch.text}
+              </button>
+            `
+              )
+              .join('')}
+          </div>
+          <p class="inv-feedback hidden" role="status"></p>
+        </div>
+      `;
+
+      card.querySelector('.btn-inv-go').addEventListener('click', () => {
+        teleportToRoom(anomaly.roomId, { lockAfter: true });
+      });
+
+      const hintBtn = card.querySelector('.btn-inv-hint');
+      hintBtn.disabled = showClue2;
+      hintBtn.addEventListener('click', () => {
+        revealedExtraClues.add(anomaly.id);
+        renderInvestigationModal();
+      });
+
+      card.querySelector('.btn-inv-toggle').addEventListener('click', () => {
+        if (expandedAnomalies.has(anomaly.id)) {
+          expandedAnomalies.delete(anomaly.id);
+          if (focusedAnomalyId === anomaly.id) focusedAnomalyId = null;
+        } else {
+          expandedAnomalies.add(anomaly.id);
+        }
+        renderInvestigationModal();
+      });
+
+      const feedbackEl = card.querySelector('.inv-feedback');
+      const choiceById = new Map(anomaly.choices.map((c) => [c.id, c]));
+      card.querySelectorAll('.inv-choice-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = choiceById.get(btn.dataset.choiceId);
+          if (!chosen) return;
+          if (chosen.correct) {
+            solvedAnomalies.add(anomaly.id);
+            safeWriteJson(STORAGE_ANOMALIES, [...solvedAnomalies]);
+            updateInvestigationUI();
+            if (solvedAnomalies.size >= ANOMALIES.length) {
+              museumAudio.playCompleteFanfare();
+            } else {
+              museumAudio.playAnomalyFound();
+            }
+            renderInvestigationModal();
+          } else {
+            btn.classList.add('wrong');
+            feedbackEl.textContent =
+              'Ce n’est pas cette incohérence — retournez inspecter les fresques, les textes ou les maquettes 3D de plus près !';
+            feedbackEl.classList.remove('hidden');
+          }
+        });
+      });
+    }
+
+    invList.appendChild(card);
+  }
+}
+
+function openInvestigationModal(focusId = null, autoExpand = true) {
+  if (controls.isLocked) controls.unlock();
+  focusedAnomalyId = focusId;
+  if (focusId && autoExpand) expandedAnomalies.add(focusId);
+
+  closeAllModals();
+  overlay.classList.add('hidden');
+  hud.classList.remove('hidden');
+  renderInvestigationModal();
+  investigationModal.classList.remove('hidden');
+  updateTouchControlsVisibility();
+
+  if (focusId) {
+    setTimeout(() => {
+      const targetEl = invList.querySelector(`[data-anomaly-id="${focusId}"]`);
+      targetEl?.scrollIntoView({ behavior: a11ySettings.reducedMotion ? 'auto' : 'smooth', block: 'center' });
+    }, 60);
   }
 }
 
@@ -528,19 +807,23 @@ function renderEphemeralList() {
       <p>${escapeHtml(entry.innovation)}</p>
       <div class="eph-author">Proposé par ${escapeHtml(entry.author)}</div>
     `;
-
-    const delBtn = item.querySelector('.eph-delete');
-    if (delBtn) {
-      delBtn.addEventListener('click', () => {
-        ephemeralEntries = ephemeralEntries.filter((e) => e.id !== entry.id);
-        safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
-        museum.updateEphemeralWall(ephemeralEntries);
-        renderEphemeralList();
-      });
-    }
     ephemeralList.appendChild(item);
   }
 }
+
+// Délégation d'événement unique (évite N closures et N listeners en boucle)
+ephemeralList.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('.eph-delete');
+  if (!btn) return;
+  const targetId = btn.dataset.id;
+  if (!targetId) return;
+  ephemeralEntries = ephemeralEntries.filter((e) => e.id !== targetId);
+  safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
+  museum.updateEphemeralWall(ephemeralEntries);
+  renderEphemeralList();
+  requestRender();
+  fetch(`/api/ephemeral/${encodeURIComponent(targetId)}`, { method: 'DELETE' }).catch(() => {});
+});
 
 function escapeHtml(str) {
   return String(str)
@@ -560,7 +843,7 @@ function openEphemeralModal() {
   updateTouchControlsVisibility();
 }
 
-ephemeralForm.addEventListener('submit', (e) => {
+ephemeralForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const title = ephInputTitle.value.trim();
   const year = Math.min(2046, Math.max(2027, Number(ephInputYear.value) || 2036));
@@ -569,29 +852,133 @@ ephemeralForm.addEventListener('submit', (e) => {
   const innovation = ephInputInnovation.value.trim();
   if (!title || !innovation) return;
 
-  const newEntry = {
-    id: `user-${Date.now()}`,
-    title,
-    year,
-    domainId: domain.id,
-    domainShort: domain.shortName,
-    accent: domain.accent,
-    author,
-    innovation,
-    userCreated: true,
-  };
+  // Tente la synchronisation directe avec le serveur MCP/API (repli gracieux localStorage si hors-ligne)
+  let synced = false;
+  try {
+    const resp = await fetch('/api/ephemeral', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, year, domainId: domain.id, author, innovation }),
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      if (Array.isArray(data.entries)) {
+        ephemeralEntries = data.entries;
+        synced = true;
+      }
+    }
+  } catch {
+    // Mode statique local sans serveur Node
+  }
 
-  ephemeralEntries = [newEntry, ...ephemeralEntries];
+  if (!synced) {
+    const newEntry = {
+      id: `user-${Date.now()}`,
+      title,
+      year,
+      domainId: domain.id,
+      domainShort: domain.shortName,
+      accent: domain.accent,
+      author,
+      innovation,
+      userCreated: true,
+    };
+    ephemeralEntries = [newEntry, ...ephemeralEntries];
+  }
+
   safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
   museum.updateEphemeralWall(ephemeralEntries);
   museumAudio.playDiscover();
   ephemeralForm.reset();
   ephInputYear.value = '2038';
   renderEphemeralList();
+  requestRender();
 });
+
+// --- Pont temps réel MCP (SSE) : reçoit en direct les actions de l'assistant IA ---
+let mcpToastTimer = null;
+function showMcpToast(message) {
+  if (!mcpToast || !mcpToastText) return;
+  mcpToastText.textContent = message;
+  mcpToast.classList.remove('hidden');
+  if (mcpToastTimer) clearTimeout(mcpToastTimer);
+  mcpToastTimer = setTimeout(() => {
+    mcpToast.classList.add('hidden');
+  }, 6000);
+}
+
+async function syncEphemeralFromServer() {
+  try {
+    const resp = await fetch('/api/ephemeral');
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (Array.isArray(data.entries) && data.entries.length > 0) {
+      ephemeralEntries = data.entries;
+      safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
+      museum.updateEphemeralWall(ephemeralEntries);
+      renderEphemeralList();
+      requestRender();
+    }
+  } catch {
+    // Repli silencieux sur localStorage si lancé sans serveur Node
+  }
+}
+
+function connectMcpLiveBridge() {
+  if (typeof EventSource === 'undefined') return;
+  try {
+    const source = new EventSource('/api/events');
+
+    source.addEventListener('ephemeral_update', (ev) => {
+      try {
+        const data = JSON.parse(ev.data);
+        if (Array.isArray(data.entries)) {
+          ephemeralEntries = data.entries;
+          safeWriteJson(STORAGE_EPHEMERAL, ephemeralEntries);
+          museum.updateEphemeralWall(ephemeralEntries);
+          renderEphemeralList();
+          requestRender();
+        }
+        if (data.source === 'mcp' && data.entry) {
+          museumAudio.playDiscover();
+          showMcpToast(`Idée accrochée par l’IA : « ${data.entry.title} » (${data.entry.year})`);
+        }
+      } catch {
+        // Ignore payload malformé
+      }
+    });
+
+    source.addEventListener('teleport_command', (ev) => {
+      try {
+        const cmd = JSON.parse(ev.data);
+        if (cmd.guideMessage) showMcpToast(cmd.guideMessage);
+
+        if (cmd.destinationType === 'salle' && cmd.targetId) {
+          teleportToRoom(cmd.targetId, { lockAfter: false, subtitleOverride: cmd.guideMessage });
+        } else if (cmd.destinationType === 'oeuvre' && cmd.targetId) {
+          teleportToExhibit(cmd.targetId, Boolean(cmd.openCard), false);
+        } else if (cmd.destinationType === 'fresque' && cmd.targetId) {
+          teleportToFresco(cmd.targetId, Boolean(cmd.openCard), false);
+        } else if (cmd.destinationType === 'mur_ephemere') {
+          teleportToRoom('atrium', {
+            customPos: [4.2, 1.7, 2.0],
+            customLookAt: [8.8, 2.35, 2.0],
+            lockAfter: false,
+            subtitleOverride: cmd.guideMessage || 'Mur Éphémère Participatif • 2046',
+          });
+        }
+      } catch {
+        // Ignore commande malformée
+      }
+    });
+  } catch {
+    // Ignore si SSE indisponible
+  }
+}
 
 // --- Console de Téléportation (T) ---
 function renderTeleporterConsole() {
+  teleporterDirty = false;
   const activeId = museum.getActiveRoomId();
 
   teleporterAtriumSlot.innerHTML = `
@@ -669,7 +1056,7 @@ function openTeleporterModal() {
   closeAllModals();
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
-  renderTeleporterConsole();
+  if (teleporterDirty) renderTeleporterConsole();
   teleporterModal.classList.remove('hidden');
   updateTouchControlsVisibility();
 }
@@ -699,11 +1086,61 @@ function renderDirectoryFilters() {
     });
     directoryFilters.appendChild(tab);
   }
+
+  const frescoTab = document.createElement('button');
+  frescoTab.type = 'button';
+  frescoTab.className = `filter-tab ${directoryFilter === 'frescoes' ? 'active' : ''}`;
+  frescoTab.textContent = `🖼 Fresques murales (${FRESCO_DEFINITIONS.length})`;
+  frescoTab.addEventListener('click', () => {
+    directoryFilter = 'frescoes';
+    renderDirectory();
+  });
+  directoryFilters.appendChild(frescoTab);
 }
 
 function renderDirectory() {
+  directoryDirty = false;
   renderDirectoryFilters();
   directoryContent.innerHTML = '';
+
+  if (directoryFilter === 'frescoes') {
+    const section = document.createElement('section');
+    section.className = 'dir-domain-section';
+    const header = document.createElement('h3');
+    header.textContent = 'Toutes les fresques murales du musée (Inspection HD & Téléportation)';
+    section.appendChild(header);
+
+    const grid = document.createElement('div');
+    grid.className = 'dir-fresco-grid';
+
+    for (const def of FRESCO_DEFINITIONS) {
+      const asset = getFrescoAssets(def.id);
+      const card = document.createElement('article');
+      card.className = 'dir-fresco-card';
+      card.innerHTML = `
+        <img src="${asset.getDataUrl()}" alt="${def.title}" loading="lazy" />
+        <div class="dir-card-body">
+          <div class="dir-card-meta">
+            <span style="color:${def.accent}">${def.roomLabel}</span>
+            <span style="color:#64748b">Fresque murale</span>
+          </div>
+          <h4>${def.title}</h4>
+          <p class="dir-card-inno">${def.subtitle}</p>
+          <div class="dir-card-actions">
+            <button type="button" class="btn-ghost btn-read">Examiner</button>
+            <button type="button" class="btn-primary btn-tp">Téléporter</button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.btn-read').addEventListener('click', () => openFrescoModal(def.id));
+      card.querySelector('.btn-tp').addEventListener('click', () => teleportToFresco(def.id, false));
+      grid.appendChild(card);
+    }
+
+    section.appendChild(grid);
+    directoryContent.appendChild(section);
+    return;
+  }
 
   const domainsToShow =
     directoryFilter === 'all' ? DOMAINS : DOMAINS.filter((d) => d.id === directoryFilter);
@@ -720,7 +1157,7 @@ function renderDirectory() {
     row.className = 'dir-timeline-row';
 
     for (const ex of domain.exhibits) {
-      const fullEx = ALL_EXHIBITS.find((e) => e.id === ex.id);
+      const fullEx = EXHIBIT_BY_ID.get(ex.id);
       const isDone = discoveredIds.has(ex.id);
       const card = document.createElement('article');
       card.className = 'dir-exhibit-card';
@@ -763,7 +1200,7 @@ function openDirectoryModal() {
   closeAllModals();
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
-  renderDirectory();
+  if (directoryDirty) renderDirectory();
   directoryModal.classList.remove('hidden');
   updateTouchControlsVisibility();
 }
@@ -804,6 +1241,7 @@ document.getElementById('btn-teleporter').addEventListener('click', openTeleport
 document.getElementById('btn-directory').addEventListener('click', openDirectoryModal);
 document.getElementById('btn-guided').addEventListener('click', startGuidedTour);
 document.getElementById('btn-ephemeral').addEventListener('click', openEphemeralModal);
+btnInvestigationHud.addEventListener('click', () => openInvestigationModal(null));
 document.getElementById('btn-help').addEventListener('click', openHelpModal);
 document.getElementById('btn-a11y').addEventListener('click', openA11yModal);
 
@@ -814,19 +1252,41 @@ btnSound.addEventListener('click', () => {
   updateAudioGuideButton(false);
 });
 
-// Audio-guide bouton dans la fiche
+// Audio-guide bouton dans la fiche (avec transcription en direct accessible)
 btnAudioGuide.addEventListener('click', () => {
   if (!currentExhibit) return;
   if (museumAudio.speaking) {
     museumAudio.stopSpeech(updateAudioGuideButton);
+    audioTranscriptBox.classList.add('hidden');
   } else {
-    museumAudio.speakExhibit(currentExhibit, updateAudioGuideButton);
+    audioTranscriptBox.classList.remove('hidden', 'glitch');
+    museumAudio.speakExhibit(currentExhibit, updateAudioGuideButton, (caption, isGlitch) => {
+      audioTranscriptText.textContent = caption;
+      audioTranscriptBox.classList.toggle('glitch', Boolean(isGlitch));
+    });
   }
 });
 
-// Boutons de fermeture modales
+// Boutons de fermeture modales & enquête
 document.getElementById('btn-close-modal').addEventListener('click', () => closeExhibitAndMaybeCelebrate(false));
 document.getElementById('btn-continue').addEventListener('click', () => closeExhibitAndMaybeCelebrate(true));
+document.getElementById('btn-exhibit-report').addEventListener('click', () => {
+  const roomId = currentExhibit ? currentExhibit.domainId : museum.getActiveRoomId();
+  const roomAnomaly = ANOMALIES.find((a) => a.roomId === roomId && !solvedAnomalies.has(a.id));
+  openInvestigationModal(roomAnomaly ? roomAnomaly.id : null, false);
+});
+document.getElementById('btn-close-fresco').addEventListener('click', closeAllModals);
+document.getElementById('btn-fresco-resume').addEventListener('click', () => {
+  closeAllModals();
+  if (!a11ySettings.touchControls) controls.lock();
+});
+document.getElementById('btn-fresco-report').addEventListener('click', () => {
+  const asset = currentFrescoId ? getFrescoAssets(currentFrescoId) : null;
+  const roomId = asset ? asset.def.roomId : museum.getActiveRoomId();
+  const roomAnomaly = ANOMALIES.find((a) => a.roomId === roomId && !solvedAnomalies.has(a.id));
+  openInvestigationModal(roomAnomaly ? roomAnomaly.id : null, false);
+});
+document.getElementById('btn-close-inv').addEventListener('click', closeAllModals);
 document.getElementById('btn-close-tp').addEventListener('click', closeAllModals);
 document.getElementById('btn-close-dir').addEventListener('click', closeAllModals);
 document.getElementById('btn-close-eph').addEventListener('click', closeAllModals);
@@ -889,16 +1349,16 @@ document.getElementById('btn-cel-atrium').addEventListener('click', () => {
 });
 document.getElementById('btn-cel-close').addEventListener('click', closeAllModals);
 
-// Navigation chronologique dans la fiche
+// Navigation chronologique dans la fiche (accès O(1) via EXHIBIT_BY_ID)
 btnPrevExhibit.addEventListener('click', () => {
   const id = btnPrevExhibit.dataset.targetId;
-  const ex = ALL_EXHIBITS.find((e) => e.id === id);
+  const ex = EXHIBIT_BY_ID.get(id);
   if (ex) openExhibitModal(ex);
 });
 
 btnNextExhibit.addEventListener('click', () => {
   const id = btnNextExhibit.dataset.targetId;
-  const ex = ALL_EXHIBITS.find((e) => e.id === id);
+  const ex = EXHIBIT_BY_ID.get(id);
   if (ex) openExhibitModal(ex);
 });
 
@@ -931,6 +1391,8 @@ function triggerTarget(target) {
     openEphemeralModal();
   } else if (target.type === 'help') {
     openHelpModal();
+  } else if (target.type === 'fresco') {
+    openFrescoModal(target.frescoId);
   }
 }
 
@@ -987,6 +1449,8 @@ let lookStartY = 0;
 let lookLastX = 0;
 let lookLastY = 0;
 let lookMoved = false;
+// Instance Euler pré-allouée réutilisable hors pointermove (GS-CPU-02)
+const _lookEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (controls.isLocked || anyModalOpen() || !overlay.classList.contains('hidden') || isTeleporting) return;
@@ -1010,11 +1474,11 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
 
   const sensitivity = 0.0042;
-  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  euler.setFromQuaternion(camera.quaternion);
-  euler.y -= dx * sensitivity;
-  euler.x = THREE.MathUtils.clamp(euler.x - dy * sensitivity, -Math.PI / 2.4, Math.PI / 2.4);
-  camera.quaternion.setFromEuler(euler);
+  _lookEuler.setFromQuaternion(camera.quaternion);
+  _lookEuler.y -= dx * sensitivity;
+  _lookEuler.x = THREE.MathUtils.clamp(_lookEuler.x - dy * sensitivity, -Math.PI / 2.4, Math.PI / 2.4);
+  camera.quaternion.setFromEuler(_lookEuler);
+  requestRender();
 });
 
 renderer.domElement.addEventListener('pointerup', (e) => {
@@ -1129,6 +1593,16 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Carnet d'Enquête [N]
+  if (e.code === 'KeyN' && overlay.classList.contains('hidden')) {
+    if (investigationModal.classList.contains('hidden')) {
+      openInvestigationModal(null);
+    } else {
+      closeAllModals();
+    }
+    return;
+  }
+
   // Visite guidée [G]
   if (e.code === 'KeyG' && overlay.classList.contains('hidden') && !anyModalOpen()) {
     startGuidedTour();
@@ -1169,18 +1643,41 @@ window.addEventListener('click', (e) => {
   }
 });
 
-// --- Raycaster & Détection des dalles de téléportation ---
+// --- Raycaster & Détection des dalles (GS-3D-05 : 15 Hz + GS-DOM-02 : garde diff DOM) ---
 const raycaster = new THREE.Raycaster();
 const screenCenter = new THREE.Vector2(0, 0);
+const RAYCAST_INTERVAL_MS = 65;
+let lastRaycastTime = 0;
+let lastTargetKey = '';
 
-function updateInteractions() {
-  const canInteractCenter = (controls.isLocked || a11ySettings.touchControls) && !anyModalOpen() && overlay.classList.contains('hidden');
+function getTargetKey(found) {
+  if (!found) return '';
+  if (found.type === 'exhibit') return `exhibit:${found.exhibit.id}`;
+  if (found.type === 'teleporter') return `tp:${found.action}:${found.targetRoomId || ''}:${found.label}`;
+  if (found.type === 'fresco') return `fresco:${found.frescoId}`;
+  return `${found.type}:${found.label || ''}`;
+}
+
+function updateInteractions(nowMs, force = false) {
+  const canInteractCenter =
+    (controls.isLocked || a11ySettings.touchControls) &&
+    !anyModalOpen() &&
+    overlay.classList.contains('hidden');
+
   if (!canInteractCenter || isTeleporting) {
     activeTarget = null;
-    crosshair.classList.remove('active');
-    interactPrompt.classList.add('hidden');
+    if (lastTargetKey !== '') {
+      lastTargetKey = '';
+      crosshair.classList.remove('active');
+      interactPrompt.classList.add('hidden');
+    }
     return;
   }
+
+  if (!force && nowMs - lastRaycastTime < RAYCAST_INTERVAL_MS) {
+    return;
+  }
+  lastRaycastTime = nowMs;
 
   const room = museum.getActiveRoom();
   raycaster.setFromCamera(screenCenter, camera);
@@ -1201,6 +1698,10 @@ function updateInteractions() {
   }
 
   activeTarget = found;
+  const nextKey = getTargetKey(found);
+  // Ne jamais modifier le DOM/CSS si la cible survolée est inchangée (GS-DOM-02)
+  if (nextKey === lastTargetKey) return;
+  lastTargetKey = nextKey;
 
   if (found) {
     const accent = found.type === 'exhibit' ? found.exhibit.accent : found.accent;
@@ -1222,6 +1723,9 @@ function updateInteractions() {
     } else if (found.type === 'help') {
       promptBadge.textContent = 'Aide';
       promptText.textContent = found.label;
+    } else if (found.type === 'fresco') {
+      promptBadge.textContent = 'Fresque';
+      promptText.textContent = `Examiner : ${found.label}`;
     }
     interactPrompt.classList.remove('hidden');
   } else {
@@ -1230,17 +1734,58 @@ function updateInteractions() {
   }
 }
 
-// --- Boucle d'animation principale ---
+// --- Boucle d'animation éco-conçue (GS-3D-01 : mise en veille onglet masqué & modales) ---
 const clock = new THREE.Clock();
+let rafId = null;
+let needsRender = true;
 
-function animate() {
-  requestAnimationFrame(animate);
+function isSceneCovered() {
+  return !overlay.classList.contains('hidden') || anyModalOpen();
+}
+
+function requestRender() {
+  needsRender = true;
+  if (rafId === null && !document.hidden) {
+    clock.getDelta();
+    rafId = requestAnimationFrame(animate);
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  } else {
+    requestRender();
+  }
+});
+
+function animate(nowMs = performance.now()) {
+  if (document.hidden) {
+    rafId = null;
+    return;
+  }
+  rafId = requestAnimationFrame(animate);
+
   const delta = Math.min(clock.getDelta(), 0.1);
   const elapsed = clock.elapsedTime;
+  const covered = isSceneCovered();
+
+  // Lorsque l'écran d'accueil ou une modale opaque couvre la 3D, éviter le rendu 60 FPS à vide
+  if (covered && !isTeleporting) {
+    if (needsRender) {
+      renderer.render(scene, camera);
+      needsRender = false;
+    }
+    updateInteractions(nowMs);
+    return;
+  }
 
   museum.updateAnimations(elapsed, a11ySettings.reducedMotion);
 
-  const canMove = (controls.isLocked || a11ySettings.touchControls) && !anyModalOpen() && overlay.classList.contains('hidden');
+  const canMove = (controls.isLocked || a11ySettings.touchControls) && !covered;
   if (canMove && !isTeleporting) {
     const speed = (keys['ShiftLeft'] || keys['ShiftRight'] ? 7.2 : 4.5) * delta;
 
@@ -1273,23 +1818,26 @@ function animate() {
     updateNearestTimelineHighlight();
   }
 
-  updateInteractions();
+  updateInteractions(nowMs);
   renderer.render(scene, camera);
+  needsRender = false;
 }
 
-// Initialisation
+// Initialisation (rendu lazy des modales Catalogue & Téléporteur : GS-DOM-03)
 initEphemeralDomainSelect();
 renderOverlayDomains();
 applyA11ySettings();
 updateProgressUI();
+updateInvestigationUI();
 updateRoomHud();
-renderTeleporterConsole();
-renderDirectory();
 renderEphemeralList();
-animate();
+syncEphemeralFromServer();
+connectMcpLiveBridge();
+requestRender();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  requestRender();
 });

@@ -6,6 +6,13 @@ export default defineConfig({
     // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
+  server: {
+    proxy: {
+      '/api': 'http://localhost:3000',
+      '/mcp': 'http://localhost:3000',
+      '/health': 'http://localhost:3000',
+    },
+  },
   build: {
     chunkSizeWarningLimit: 600,
     rolldownOptions: {

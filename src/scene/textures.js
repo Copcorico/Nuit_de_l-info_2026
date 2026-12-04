@@ -45,10 +45,10 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/**
- * Texture de sol en pierre claire / terrazzo minimaliste lumineux.
- */
-export function createFloorTexture(repeatX = 12, repeatY = 8) {
+let BASE_FLOOR_CANVAS = null;
+
+function getSharedFloorCanvas() {
+  if (BASE_FLOOR_CANVAS) return BASE_FLOOR_CANVAS;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -75,12 +75,21 @@ export function createFloorTexture(repeatX = 12, repeatY = 8) {
   ctx.strokeRect(1, 257, 254, 254);
   ctx.strokeRect(257, 257, 254, 254);
 
-  const texture = new THREE.CanvasTexture(canvas);
+  BASE_FLOOR_CANVAS = canvas;
+  return canvas;
+}
+
+/**
+ * Texture de sol en pierre claire / terrazzo minimaliste lumineux.
+ * Réutilise un canvas source unique (BASE_FLOOR_CANVAS) pour éviter les recalculs CPU répétés.
+ */
+export function createFloorTexture(repeatX = 12, repeatY = 8) {
+  const texture = new THREE.CanvasTexture(getSharedFloorCanvas());
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 4;
   return texture;
 }
 
@@ -122,7 +131,7 @@ export function createExhibitCardTexture(exhibit, discovered = false) {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 2;
 
   let loadedImg = null;
   let isDiscovered = discovered;
@@ -298,7 +307,7 @@ export function createEphemeralWallTexture(initialEntries = []) {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 2;
 
   function render(entries) {
     ctx.fillStyle = '#ffffff';
@@ -436,7 +445,7 @@ export function createWallFriezeTexture({ eyebrow, title, subtitle, accent, righ
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 2;
   return texture;
 }
 
@@ -471,7 +480,7 @@ export function createPortalSignTexture({ badge, title, subtitle, accent }) {
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 2;
   return texture;
 }
 
@@ -517,7 +526,7 @@ export function createInfoPanelTexture({ eyebrow, title, body, accent, accentLig
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 2;
   return texture;
 }
 

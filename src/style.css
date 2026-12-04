@@ -475,6 +475,8 @@ kbd {
 #directory-modal,
 #ephemeral-modal,
 #a11y-modal,
+#fresco-modal,
+#investigation-modal,
 #celebration-modal {
   position: fixed;
   inset: 0;
@@ -1437,4 +1439,385 @@ h2 {
   font-weight: 600;
   color: var(--ink);
   margin-bottom: 22px;
+}
+
+/* ===== Bouton Enquête HUD & Transcription audio ===== */
+.hud-btn-investigate {
+  background: #f5f3ff;
+  color: #5b21b6;
+  border-color: rgba(124, 58, 237, 0.25);
+}
+
+.hud-btn-investigate:hover {
+  background: #ede9fe;
+  border-color: #7c3aed;
+}
+
+.hud-btn-investigate.complete {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+.anomaly-counter {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(124, 58, 237, 0.14);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.exhibit-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.audio-transcript {
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border-strong);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.audio-transcript-label {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.audio-transcript.glitch {
+  background: #fff1f2;
+  border-color: #e11d48;
+  color: #881337;
+}
+
+.audio-transcript.glitch .audio-transcript-label {
+  color: #be123c;
+}
+
+/* ===== Visionneuse HD de Fresques ===== */
+.fresco-card {
+  width: min(1040px, 100%);
+  padding: 24px 26px;
+}
+
+.fresco-subtitle {
+  margin-top: 4px;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+}
+
+.fresco-figure {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.fresco-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1164 / 620;
+  object-fit: contain;
+}
+
+.fresco-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+/* ===== Carnet d'Enquête (Dérives Mnésiques) ===== */
+.investigation-card {
+  width: min(960px, 100%);
+  display: flex;
+  flex-direction: column;
+}
+
+.inv-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #f5f3ff;
+  border: 1px solid rgba(124, 58, 237, 0.2);
+}
+
+.inv-progress-text {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #5b21b6;
+  white-space: nowrap;
+}
+
+.inv-progress-track {
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(124, 58, 237, 0.14);
+  overflow: hidden;
+}
+
+.inv-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #7c3aed, #2563eb);
+  border-radius: var(--radius-pill);
+  transition: width 0.3s ease;
+}
+
+.inv-epilogue {
+  margin-bottom: 18px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fffbeb 0%, #f5f3ff 100%);
+  border: 2px solid #f59e0b;
+}
+
+.inv-epilogue-code {
+  font-family: monospace;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #b45309;
+  letter-spacing: 0.06em;
+  margin-bottom: 6px;
+}
+
+.inv-epilogue h3 {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+
+.inv-epilogue p {
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.inv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inv-item {
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--border-strong);
+  padding: 16px 18px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.inv-item.focused {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
+}
+
+.inv-item.solved {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.inv-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.inv-item-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inv-num {
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.inv-item.solved .inv-num {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.inv-room-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.inv-item h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.inv-clue {
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin-bottom: 8px;
+}
+
+.inv-clue-extra {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border-left: 3px solid #2563eb;
+  font-size: 0.83rem;
+  color: #1e3a8a;
+  margin-bottom: 10px;
+}
+
+.inv-question {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 10px 0 8px;
+}
+
+.inv-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.inv-choice-btn {
+  text-align: left;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: #f8fafc;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.inv-choice-btn:hover {
+  border-color: #7c3aed;
+  background: #f5f3ff;
+}
+
+.inv-choice-btn.wrong {
+  border-color: #e11d48;
+  background: #fff1f2;
+  color: #9f1239;
+}
+
+.inv-feedback {
+  margin-top: 8px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #be123c;
+}
+
+.inv-explanation {
+  margin-top: 8px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: #ffffff;
+  border-left: 4px solid #16a34a;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.inv-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Cartes de fresques dans le Catalogue accessible */
+.dir-fresco-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 12px;
+}
+
+.dir-fresco-card {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.dir-fresco-card img {
+  width: 100%;
+  aspect-ratio: 1164 / 620;
+  object-fit: cover;
+  display: block;
+  border-bottom: 1px solid var(--border);
+}
+
+/* ===== Toast temps réel MCP ===== */
+.mcp-toast {
+  position: fixed;
+  bottom: 84px;
+  right: 18px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(92vw, 430px);
+  padding: 11px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(99, 102, 241, 0.55);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.28);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.mcp-toast-badge {
+  background: #6366f1;
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
 }

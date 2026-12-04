@@ -114,6 +114,8 @@ export const DOMAINS = [
           'Architecture matérielle et logicielle 100 % modulaire, éco-conçue et nativement interopérable entre toutes les langues humaines et signées.',
         impact: 'Zéro obsolescence programmée et accès équitable au savoir sur toute la planète.',
         artKey: 'universal_os',
+        audioAnomalyNote:
+          '… [Interférence archive MNÉMOS-46] … Attendez. Vous n’êtes jamais revenu en décembre 2026. Ce musée est la simulation générée par votre prompt initial. Vérifiez la date du Registre dans l’Atrium.',
       },
     ],
   },
@@ -176,7 +178,7 @@ export const DOMAINS = [
         summary:
           'Un bijou d’ingéniosité frugale : une lentille optique recyclée et de la céramique poreuse purifient l’eau sans électricité.',
         description:
-          'Primé au Concours Lépine 2029, ce module imaginé par une céramiste et un opticien utilise l’évaporation capillaire multi-étages : chaque goutte condensée restitue sa chaleur pour évaporer la suivante, produisant 15 litres d’eau pure par jour.',
+          'Primé au Concours Lépine 2029, ce module imaginé par une céramiste et un opticien utilise une céramique poreuse inspirée du bio-béton cicatrisant découvert en 2037 : chaque goutte condensée restitue sa chaleur pour évaporer la suivante, produisant 15 litres d’eau pure par jour.',
         innovationAdded:
           'Distillation solaire passive à récupération thermique en cascade, sans membrane coûteuse ni batterie.',
         impact: 'Autonomie hydrique immédiate pour les régions côtières arides et les missions humanitaires.',
@@ -412,7 +414,7 @@ export const DOMAINS = [
         summary:
           'Des voiles solaires autonomes capturent les débris spatiaux et les recyclent directement en orbite.',
         description:
-          'En 2046, l’Humanité a appris à prendre soin aussi du ciel : une flotte internationale de voiliers solaires sans carburant collecte les vieux débris métalliques pour les recycler en panneaux scientifiques et serres spatiales partagées.',
+          'En 2046, l’Humanité a appris à prendre soin aussi du ciel : entre la Terre et ses satellites naturels, une flotte internationale de voiliers solaires sans carburant collecte les vieux débris métalliques pour les recycler en panneaux scientifiques et serres spatiales partagées.',
         innovationAdded:
           'Propulsion photonique par voile solaire associée à un recyclage métallurgique en microgravité.',
         impact: 'Orbite terrestre assainie et coopération spatiale pacifique durable.',
@@ -462,7 +464,7 @@ export const DOMAINS = [
         summary:
           'Des bénévoles et fablabs impriment des mains mécaniques colorées et sur-mesure pour quelques dizaines d’euros.',
         description:
-          'Au lieu de prothèses médicales hors de prix que les enfants doivent changer en grandissant, des réseaux de makers partagent gratuitement des plans 3D personnalisables : chaque enfant choisit ses couleurs et retrouve le plaisir de saisir, dessiner ou jouer.',
+          'Au lieu de prothèses médicales hors de prix que les enfants doivent changer en grandissant, des réseaux de makers partagent gratuitement des plans 3D de mains anatomiques à cinq doigts personnalisables : chaque enfant choisit ses couleurs et retrouve le plaisir de saisir, dessiner ou jouer.',
         innovationAdded:
           'Fabrication additive locale sur plans libres abaissant par 50 le coût d’une prothèse ergonomique.',
         impact: 'Des milliers d’enfants appareillés gratuitement et un regard transformé sur le handicap.',

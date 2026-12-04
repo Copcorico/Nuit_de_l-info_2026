@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: musee-humanite-2046-mcp
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Pour sécuriser les actions d'écriture MCP en production, ajoutez MCP_API_KEY
+      # dans Render > Environment (le serveur vérifie alors Authorization: Bearer <MCP_API_KEY>).

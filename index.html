@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -26,6 +26,12 @@
         <div id="joystick-knob" class="joystick-knob"></div>
       </div>
       <div class="touch-hint">Glissez sur l’écran pour regarder • Touchez un tableau ou portail</div>
+    </div>
+
+    <!-- Notification temps réel lorsqu'un assistant IA agit sur le musée via MCP -->
+    <div id="mcp-toast" class="mcp-toast hidden" role="status" aria-live="polite">
+      <span class="mcp-toast-badge">MCP Live</span>
+      <span id="mcp-toast-text"></span>
     </div>
 
     <!-- Voile lumineux de transition lors d'une téléportation -->
@@ -73,6 +79,9 @@
         <button id="btn-ephemeral" class="hud-btn" type="button" title="Exposition éphémère participative (I)">
           ✨ Idées 2046
         </button>
+        <button id="btn-investigation" class="hud-btn hud-btn-investigate" type="button" title="Carnet d'enquête & veille critique (N)">
+          🔍 Enquête <span id="hud-anomaly-count" class="anomaly-counter">0/7</span> <kbd>N</kbd>
+        </button>
         <button id="btn-help" class="hud-btn hud-btn-help" type="button" title="Fiche d'aide : comment ça marche (H)">
           ? Aide <kbd>H</kbd>
         </button>
@@ -105,8 +114,8 @@
         <div class="controls-grid">
           <div class="control-item"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / Flèches ou Tactile — Marcher</div>
           <div class="control-item"><kbd>Souris</kbd> ou Glisser — Regarder autour</div>
-          <div class="control-item"><kbd>Clic</kbd> / <kbd>E</kbd> — Inspecter ou activer un portail</div>
-          <div class="control-item"><kbd>T</kbd> Téléporteur • <kbd>M</kbd> Catalogue • <kbd>H</kbd> Aide</div>
+          <div class="control-item"><kbd>Clic</kbd> / <kbd>E</kbd> — Inspecter un tableau, une fresque ou un portail</div>
+          <div class="control-item"><kbd>T</kbd> Téléporteur • <kbd>M</kbd> Catalogue • <kbd>N</kbd> Enquête • <kbd>H</kbd> Aide</div>
         </div>
 
         <div class="overlay-buttons">
@@ -169,6 +178,7 @@
               <li><strong>Visite guidée (<kbd>G</kbd>) & Catalogue (<kbd>M</kbd>) :</strong> Permettent d’explorer les 25 fiches facilement, même sans déplacement 3D.</li>
               <li><strong>Accessibilité (♿) :</strong> Texte agrandi, contraste renforcé, réduction des animations et contrôles tactiles.</li>
               <li><strong>Exposition éphémère (✨) :</strong> Ajoutez votre propre invention de 2046 sur le mur collaboratif de l’Atrium !</li>
+              <li><strong>Fresques & Carnet d’Enquête (<kbd>N</kbd>) :</strong> Cliquez sur les fresques murales pour les examiner en grand. Si un détail vous semble incohérent, ouvrez le <em>Carnet d’Enquête</em> pour mener l’investigation !</li>
             </ul>
           </section>
         </div>
@@ -209,6 +219,10 @@
               <figcaption id="modal-release-date"></figcaption>
             </figure>
             <div id="modal-memory-badge" class="memory-badge">✓ Souvenir ancré dans la mémoire du musée</div>
+            <div id="audio-transcript-box" class="audio-transcript hidden" role="status" aria-live="polite">
+              <div class="audio-transcript-label">🔊 Transcription en direct de l’audio-guide</div>
+              <p id="audio-transcript-text"></p>
+            </div>
           </div>
 
           <div class="exhibit-text-col">
@@ -234,7 +248,12 @@
             <span id="modal-step-indicator" class="step-indicator"></span>
             <button id="btn-next-exhibit" class="btn-ghost" type="button">Étape suivante →</button>
           </div>
-          <button id="btn-continue" class="btn-primary" type="button">Reprendre la visite</button>
+          <div class="exhibit-footer-right">
+            <button id="btn-exhibit-report" class="btn-ghost btn-sm" type="button" title="Vous repérez une anomalie ? Ouvrez le Carnet d'Enquête">
+              🔍 Carnet d’enquête
+            </button>
+            <button id="btn-continue" class="btn-primary" type="button">Reprendre la visite</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -375,6 +394,60 @@
           <button id="btn-a11y-catalog" class="btn-outline" type="button">Ouvrir le Catalogue sans 3D</button>
           <button id="btn-a11y-done" class="btn-primary" type="button">Enregistrer & fermer</button>
         </div>
+      </div>
+    </aside>
+
+    <!-- Visionneuse Haute Définition des Fresques Murales -->
+    <aside id="fresco-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="fresco-modal-title">
+      <div class="modal-card fresco-card">
+        <div class="modal-header">
+          <div>
+            <p id="fresco-modal-eyebrow" class="eyebrow"></p>
+            <h2 id="fresco-modal-title"></h2>
+            <p id="fresco-modal-subtitle" class="fresco-subtitle"></p>
+          </div>
+          <button id="btn-close-fresco" class="btn-close" type="button" aria-label="Fermer la fresque">✕</button>
+        </div>
+
+        <figure class="fresco-figure">
+          <img id="fresco-modal-image" alt="" />
+        </figure>
+
+        <div class="modal-footer fresco-footer">
+          <button id="btn-fresco-report" class="btn-outline" type="button">
+            🔍 Consigner une observation dans le Carnet d’Enquête
+          </button>
+          <button id="btn-fresco-resume" class="btn-primary" type="button">Reprendre la visite</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Carnet d'Enquête & Veille Critique (N) -->
+    <aside id="investigation-modal" class="hidden" role="dialog" aria-modal="true" aria-labelledby="inv-title">
+      <div class="modal-card investigation-card">
+        <div class="modal-header">
+          <div>
+            <p class="eyebrow">Audit MNÉMOS-46 • Esprit critique & observation (Touche N)</p>
+            <h2 id="inv-title">Carnet d’Enquête — Dérives Mnésiques</h2>
+          </div>
+          <button id="btn-close-inv" class="btn-close" type="button" aria-label="Fermer le carnet d'enquête">✕</button>
+        </div>
+
+        <p class="modal-intro">
+          La reconstitution de 2046 par l’IA MNÉMOS-46 recèle <strong>7 incohérences discrètes</strong> dissimulées
+          dans les fresques, les illustrations, les textes, les maquettes 3D et l’audio-guide. Observez attentivement
+          le musée et consignez chaque anomalie identifiée pour débloquer l’<strong>Archive #00</strong>.
+        </p>
+
+        <div class="inv-progress-row">
+          <span id="inv-progress-text" class="inv-progress-text">0 / 7 anomalies démasquées</span>
+          <div class="inv-progress-track">
+            <div id="inv-progress-bar" class="inv-progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="inv-epilogue-slot"></div>
+        <div id="inv-list" class="inv-list"></div>
       </div>
     </aside>
 

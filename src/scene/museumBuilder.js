@@ -10,6 +10,7 @@ import {
   createInfoPanelTexture,
   createYearNodeTexture,
 } from './textures.js';
+import { getFrescoAssets, getFrescoesByRoom } from './frescoes.js';
 
 /**
  * Construit le musée modulaire lumineux :
@@ -42,10 +43,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     metalBrushed: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.75 }),
     goldBrushed: new THREE.MeshStandardMaterial({ color: 0xd4a346, roughness: 0.22, metalness: 0.85 }),
     ceramic: new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.4, metalness: 0.02 }),
+    soil: new THREE.MeshStandardMaterial({ color: 0x5c4d3c, roughness: 0.95 }),
+    trunk: new THREE.MeshStandardMaterial({ color: 0x8b6f55, roughness: 0.85 }),
     foliage: new THREE.MeshStandardMaterial({ color: 0x3b7a57, roughness: 0.72 }),
     foliageLight: new THREE.MeshStandardMaterial({ color: 0x529b6e, roughness: 0.7 }),
+    ceilingWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }),
     baseboard: new THREE.MeshStandardMaterial({ color: 0xdce2ea, roughness: 0.5 }),
     skylight: new THREE.MeshBasicMaterial({ color: 0xf8fbff }),
+    hitboxInvisible: new THREE.MeshBasicMaterial({ visible: false }),
     glassVitrine: new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
       roughness: 0.08,
@@ -55,56 +60,88 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     }),
   };
 
+  // Registre de géométries mutualisées (GS-3D-02 : ~36 buffers GPU au lieu de 739)
+  const sharedGeometries = {
+    unitPlane: new THREE.PlaneGeometry(1, 1),
+    unitBox: new THREE.BoxGeometry(1, 1, 1),
+    benchSeat: new THREE.BoxGeometry(2.3, 0.09, 0.62),
+    benchLeg: new THREE.BoxGeometry(0.08, 0.44, 0.54),
+    planterPot: new THREE.CylinderGeometry(0.42, 0.34, 0.65, 24),
+    planterSoil: new THREE.CylinderGeometry(0.38, 0.38, 0.04, 20),
+    planterTrunk: new THREE.CylinderGeometry(0.045, 0.065, 1.15, 10),
+    planterLeafUnit: new THREE.IcosahedronGeometry(1, 1),
+    portalPadBase: new THREE.CylinderGeometry(1.05, 1.15, 0.06, 36),
+    portalPadRing: new THREE.TorusGeometry(0.92, 0.035, 12, 48),
+    portalInnerDisk: new THREE.CircleGeometry(0.84, 32),
+    portalPillar: new THREE.BoxGeometry(0.18, 2.95, 0.22),
+    portalTopBeam: new THREE.BoxGeometry(2.14, 0.18, 0.24),
+    portalLightV: new THREE.BoxGeometry(0.04, 2.82, 0.06),
+    portalLightH: new THREE.BoxGeometry(1.78, 0.04, 0.06),
+    portalVeil: new THREE.PlaneGeometry(1.72, 2.8),
+    portalSign: new THREE.PlaneGeometry(2.15, 0.8),
+    portalHitbox: new THREE.BoxGeometry(2.2, 3.6, 1.3),
+    frescoLampArm: new THREE.BoxGeometry(0.035, 0.035, 0.38),
+    domainHeaderFrieze: new THREE.PlaneGeometry(14.8, 1.24),
+    domainPastRail: new THREE.BoxGeometry(10.5, 0.065, 0.05),
+    domainFutureRail: new THREE.BoxGeometry(10.5, 0.075, 0.06),
+    domainArrowCone: new THREE.ConeGeometry(0.16, 0.42, 4),
+    domainFloorStrip: new THREE.PlaneGeometry(20.8, 0.14),
+    domainSidePlaque: new THREE.PlaneGeometry(3.4, 2.25),
+    exhibitFrame: new THREE.BoxGeometry(2.46, 2.9, 0.11),
+    exhibitTopTrim: new THREE.BoxGeometry(2.5, 0.045, 0.12),
+    exhibitBeacon: new THREE.OctahedronGeometry(0.09, 0),
+    exhibitCanvas: new THREE.PlaneGeometry(2.32, 2.76),
+    exhibitLampBar: new THREE.BoxGeometry(1.1, 0.045, 0.06),
+    exhibitLampArm: new THREE.BoxGeometry(0.04, 0.04, 0.42),
+    exhibitRailNode: new THREE.SphereGeometry(0.11, 16, 16),
+    exhibitYearPlaque: new THREE.PlaneGeometry(0.95, 0.475),
+  };
+
   const rooms = new Map();
+  const roomBuilders = new Map();
   const exhibitTextureControllers = new Map();
   const exhibitBeacons = new Map();
   const exhibitViewpoints = new Map();
+  const frescoViewpoints = new Map();
   const animatedObjects = [];
 
   let atriumCelebrationRefs = null;
   let ephemeralWallCtrl = null;
 
-  /** Crée un banc minimaliste de musée */
+  /** Crée un banc minimaliste de musée (géométries mutualisées) */
   function createBench(x, z, rotY = 0) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
 
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.09, 0.62), materials.oak);
+    const seat = new THREE.Mesh(sharedGeometries.benchSeat, materials.oak);
     seat.position.y = 0.46;
     g.add(seat);
 
-    const legGeo = new THREE.BoxGeometry(0.08, 0.44, 0.54);
-    const legL = new THREE.Mesh(legGeo, materials.frameWhite);
+    const legL = new THREE.Mesh(sharedGeometries.benchLeg, materials.frameWhite);
     legL.position.set(-0.9, 0.22, 0);
-    const legR = new THREE.Mesh(legGeo, materials.frameWhite);
+    const legR = new THREE.Mesh(sharedGeometries.benchLeg, materials.frameWhite);
     legR.position.set(0.9, 0.22, 0);
     g.add(legL, legR);
 
     return g;
   }
 
-  /** Crée une jardinière architecturale épurée */
+  /** Crée une jardinière architecturale épurée (géométries & matériaux mutualisés) */
   function createPlanter(x, z, scale = 1) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.scale.setScalar(scale);
 
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.65, 24), materials.ceramic);
+    const pot = new THREE.Mesh(sharedGeometries.planterPot, materials.ceramic);
     pot.position.y = 0.325;
     g.add(pot);
 
-    const soil = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.38, 0.38, 0.04, 20),
-      new THREE.MeshStandardMaterial({ color: 0x5c4d3c, roughness: 0.95 })
-    );
+    const soil = new THREE.Mesh(sharedGeometries.planterSoil, materials.soil);
     soil.position.y = 0.64;
     g.add(soil);
 
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.065, 1.15, 10),
-      new THREE.MeshStandardMaterial({ color: 0x8b6f55, roughness: 0.85 })
-    );
+    const trunk = new THREE.Mesh(sharedGeometries.planterTrunk, materials.trunk);
     trunk.position.y = 1.15;
     g.add(trunk);
 
@@ -115,8 +152,9 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       { p: [0.06, 2.15, -0.06], r: 0.26, mat: materials.foliage },
     ];
     for (const lf of leaves) {
-      const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(lf.r, 1), lf.mat);
+      const mesh = new THREE.Mesh(sharedGeometries.planterLeafUnit, lf.mat);
       mesh.position.set(...lf.p);
+      mesh.scale.setScalar(lf.r);
       g.add(mesh);
     }
 
@@ -203,12 +241,19 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
         },
       });
     } else if (domain.id === 'sante') {
-      // Double Hélice ADN CRISPR en 3D
+      // Double Hélice ADN CRISPR en 3D (Anomalie #4 : un barreau détaché flotte légèrement hors de l'hélice)
       const helixGroup = new THREE.Group();
       const strandMatA = accentMat;
       const strandMatB = darkMat;
+      const glitchMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      });
       const sphereGeo = new THREE.SphereGeometry(0.055, 12, 12);
       const barGeo = new THREE.CylinderGeometry(0.015, 0.015, 0.42, 8);
+      let glitchRung = null;
 
       for (let i = 0; i < 10; i++) {
         const y = -0.45 + i * 0.1;
@@ -216,17 +261,33 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
         const rx = Math.cos(angle) * 0.21;
         const rz = Math.sin(angle) * 0.21;
 
-        const a = new THREE.Mesh(sphereGeo, strandMatA);
-        a.position.set(rx, y, rz);
-        const b = new THREE.Mesh(sphereGeo, strandMatB);
-        b.position.set(-rx, y, -rz);
+        if (i === 6) {
+          // Barreau anormal légèrement décroché
+          glitchRung = new THREE.Group();
+          const a = new THREE.Mesh(sphereGeo, glitchMat);
+          a.position.set(rx, 0, rz);
+          const b = new THREE.Mesh(sphereGeo, glitchMat);
+          b.position.set(-rx, 0, -rz);
+          const bar = new THREE.Mesh(barGeo, glitchMat);
+          bar.rotation.z = Math.PI / 2;
+          bar.rotation.y = -angle;
+          glitchRung.position.set(0.14, y, 0.08);
+          glitchRung.rotation.z = 0.22;
+          glitchRung.add(a, b, bar);
+          helixGroup.add(glitchRung);
+        } else {
+          const a = new THREE.Mesh(sphereGeo, strandMatA);
+          a.position.set(rx, y, rz);
+          const b = new THREE.Mesh(sphereGeo, strandMatB);
+          b.position.set(-rx, y, -rz);
 
-        const bar = new THREE.Mesh(barGeo, materials.metalBrushed);
-        bar.position.set(0, y, 0);
-        bar.rotation.z = Math.PI / 2;
-        bar.rotation.y = -angle;
+          const bar = new THREE.Mesh(barGeo, materials.metalBrushed);
+          bar.position.set(0, y, 0);
+          bar.rotation.z = Math.PI / 2;
+          bar.rotation.y = -angle;
 
-        helixGroup.add(a, b, bar);
+          helixGroup.add(a, b, bar);
+        }
       }
       pivot.add(helixGroup);
 
@@ -235,10 +296,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
         update: (t) => {
           helixGroup.rotation.y = t * 0.75;
           pivot.position.y = 1.48 + Math.sin(t * 1.4) * 0.04;
+          if (glitchRung) {
+            glitchRung.position.x = 0.14 + Math.sin(t * 2.6) * 0.025;
+            glitchMat.emissiveIntensity = 0.55 + Math.sin(t * 3.2) * 0.35;
+          }
         },
       });
     } else if (domain.id === 'mobilite') {
-      // Planète bleue + Voilier Solaire Orbital
+      // Planète bleue + Voilier Solaire Orbital + Anomalie #5 : DEUX lunes grises en orbite !
       const planet = new THREE.Mesh(
         new THREE.SphereGeometry(0.24, 24, 24),
         new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.35, metalness: 0.15 })
@@ -253,13 +318,30 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       sail.position.set(0.48, 0, 0);
       sailPivot.add(sail);
 
-      pivot.add(planet, orbitRing, sailPivot);
+      // Deux lunes naturelles discrètes autour de la Terre
+      const moonMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ea, roughness: 0.85, metalness: 0.05 });
+      const moon1Pivot = new THREE.Group();
+      moon1Pivot.rotation.x = 0.32;
+      const moon1 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), moonMat);
+      moon1.position.set(0.36, 0.06, 0);
+      moon1Pivot.add(moon1);
+
+      const moon2Pivot = new THREE.Group();
+      moon2Pivot.rotation.x = -0.44;
+      moon2Pivot.rotation.z = 0.28;
+      const moon2 = new THREE.Mesh(new THREE.SphereGeometry(0.044, 16, 16), moonMat);
+      moon2.position.set(-0.39, -0.05, 0);
+      moon2Pivot.add(moon2);
+
+      pivot.add(planet, orbitRing, sailPivot, moon1Pivot, moon2Pivot);
 
       animatedObjects.push({
         roomId: domain.id,
         update: (t) => {
           planet.rotation.y = t * 0.35;
           sailPivot.rotation.z = t * 0.9;
+          moon1Pivot.rotation.y = t * 0.65;
+          moon2Pivot.rotation.y = -t * 0.52;
         },
       });
     } else {
@@ -294,13 +376,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     return group;
   }
 
-  /** Enveloppe architecturale lumineuse d'une salle */
+  /** Enveloppe architecturale lumineuse d'une salle (géométries mutualisées) */
   function buildArchitecturalShell(group, width, depth, height, wallHex, floorRepeatX, floorRepeatY) {
     const floorTex = createFloorTexture(floorRepeatX, floorRepeatY);
     const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, depth),
+      sharedGeometries.unitPlane,
       new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.42, metalness: 0.04 })
     );
+    floor.scale.set(width, depth, 1);
     floor.rotation.x = -Math.PI / 2;
     group.add(floor);
 
@@ -318,12 +401,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     ];
 
     for (const w of walls) {
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w.w, height), wallMat);
+      const mesh = new THREE.Mesh(sharedGeometries.unitPlane, wallMat);
+      mesh.scale.set(w.w, height, 1);
       mesh.position.set(...w.pos);
       mesh.rotation.y = w.rotY;
       group.add(mesh);
 
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w.w, 0.14, 0.06), materials.baseboard);
+      const plinth = new THREE.Mesh(sharedGeometries.unitBox, materials.baseboard);
+      plinth.scale.set(w.w, 0.14, 0.06);
       plinth.position.set(w.pos[0], 0.07, w.pos[2]);
       plinth.rotation.y = w.rotY;
       group.add(plinth);
@@ -332,15 +417,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     const skyW = width - 3.2;
     const skyD = depth - 3.2;
 
-    const ceiling = new THREE.Mesh(
-      new THREE.PlaneGeometry(width, depth),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 })
-    );
+    const ceiling = new THREE.Mesh(sharedGeometries.unitPlane, materials.ceilingWhite);
+    ceiling.scale.set(width, depth, 1);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.position.y = height;
     group.add(ceiling);
 
-    const skylightMesh = new THREE.Mesh(new THREE.PlaneGeometry(skyW, skyD), materials.skylight);
+    const skylightMesh = new THREE.Mesh(sharedGeometries.unitPlane, materials.skylight);
+    skylightMesh.scale.set(skyW, skyD, 1);
     skylightMesh.rotation.x = Math.PI / 2;
     skylightMesh.position.y = height - 0.02;
     group.add(skylightMesh);
@@ -348,13 +432,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     const slatCount = Math.max(5, Math.floor(skyW / 2.2));
     for (let i = 0; i <= slatCount; i++) {
       const sx = -skyW / 2 + (skyW / slatCount) * i;
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, skyD), materials.oak);
+      const slat = new THREE.Mesh(sharedGeometries.unitBox, materials.oak);
+      slat.scale.set(0.11, 0.22, skyD);
       slat.position.set(sx, height - 0.11, 0);
       group.add(slat);
     }
   }
 
-  /** Portail de téléportation 3D interactif */
+  /** Portail de téléportation 3D interactif (géométries mutualisées) */
   function createTeleporterPortal({
     x,
     z,
@@ -381,37 +466,36 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       roughness: 0.25,
     });
 
-    const padBase = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.15, 0.06, 36), materials.frameWhite);
+    const padBase = new THREE.Mesh(sharedGeometries.portalPadBase, materials.frameWhite);
     padBase.position.set(0, 0.03, 0.35);
     portalGroup.add(padBase);
 
-    const padRing = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.035, 12, 48), glowMat);
+    const padRing = new THREE.Mesh(sharedGeometries.portalPadRing, glowMat);
     padRing.rotation.x = Math.PI / 2;
     padRing.position.set(0, 0.075, 0.35);
     portalGroup.add(padRing);
 
     const innerDisk = new THREE.Mesh(
-      new THREE.CircleGeometry(0.84, 32),
+      sharedGeometries.portalInnerDisk,
       new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.16 })
     );
     innerDisk.rotation.x = -Math.PI / 2;
     innerDisk.position.set(0, 0.068, 0.35);
     portalGroup.add(innerDisk);
 
-    const pillarGeo = new THREE.BoxGeometry(0.18, 2.95, 0.22);
-    const leftPillar = new THREE.Mesh(pillarGeo, materials.frameWhite);
+    const leftPillar = new THREE.Mesh(sharedGeometries.portalPillar, materials.frameWhite);
     leftPillar.position.set(-0.98, 1.475, 0);
-    const rightPillar = new THREE.Mesh(pillarGeo, materials.frameWhite);
+    const rightPillar = new THREE.Mesh(sharedGeometries.portalPillar, materials.frameWhite);
     rightPillar.position.set(0.98, 1.475, 0);
-    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.18, 0.24), materials.frameWhite);
+    const topBeam = new THREE.Mesh(sharedGeometries.portalTopBeam, materials.frameWhite);
     topBeam.position.set(0, 2.96, 0);
     portalGroup.add(leftPillar, rightPillar, topBeam);
 
-    const lightL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.82, 0.06), glowMat);
+    const lightL = new THREE.Mesh(sharedGeometries.portalLightV, glowMat);
     lightL.position.set(-0.87, 1.45, 0.05);
-    const lightR = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.82, 0.06), glowMat);
+    const lightR = new THREE.Mesh(sharedGeometries.portalLightV, glowMat);
     lightR.position.set(0.87, 1.45, 0.05);
-    const lightTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.04, 0.06), glowMat);
+    const lightTop = new THREE.Mesh(sharedGeometries.portalLightH, glowMat);
     lightTop.position.set(0, 2.85, 0.05);
     portalGroup.add(lightL, lightR, lightTop);
 
@@ -421,22 +505,19 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       opacity: 0.12,
       side: THREE.DoubleSide,
     });
-    const veil = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 2.8), veilMat);
+    const veil = new THREE.Mesh(sharedGeometries.portalVeil, veilMat);
     veil.position.set(0, 1.44, 0);
     portalGroup.add(veil);
 
     const signTex = createPortalSignTexture({ badge, title, subtitle, accent });
     const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(2.15, 0.8),
+      sharedGeometries.portalSign,
       new THREE.MeshBasicMaterial({ map: signTex, transparent: true })
     );
     sign.position.set(0, 3.5, 0.08);
     portalGroup.add(sign);
 
-    const hitbox = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 3.6, 1.3),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
+    const hitbox = new THREE.Mesh(sharedGeometries.portalHitbox, materials.hitboxInvisible);
     hitbox.position.set(0, 1.8, 0.25);
     hitbox.userData = {
       type: 'teleporter',
@@ -466,6 +547,64 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     });
 
     return portalGroup;
+  }
+
+  /** Fresque murale illustrée encadrée, cliquable en 3D pour inspection HD (géométries mutualisées) */
+  function createWallFresco({ frescoId, x, y, z, rotY = 0, width, height, interactiveList, roomId }) {
+    const asset = getFrescoAssets(frescoId);
+    if (!asset) return new THREE.Group();
+
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.rotation.y = rotY;
+
+    const frame = new THREE.Mesh(sharedGeometries.unitBox, materials.frameWhite);
+    frame.scale.set(width + 0.18, height + 0.18, 0.1);
+    g.add(frame);
+
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(asset.def.accent),
+      roughness: 0.35,
+    });
+    const topTrim = new THREE.Mesh(sharedGeometries.unitBox, accentMat);
+    topTrim.scale.set(width + 0.2, 0.045, 0.11);
+    topTrim.position.y = height / 2 + 0.1;
+    g.add(topTrim);
+
+    const artPlane = new THREE.Mesh(
+      sharedGeometries.unitPlane,
+      new THREE.MeshBasicMaterial({ map: asset.texture })
+    );
+    artPlane.scale.set(width, height, 1);
+    artPlane.position.z = 0.056;
+    artPlane.userData = {
+      type: 'fresco',
+      frescoId,
+      label: asset.def.title,
+      accent: asset.def.accent,
+    };
+    g.add(artPlane);
+    interactiveList.push(artPlane);
+
+    // Applique de galerie au-dessus de la fresque
+    const lampBar = new THREE.Mesh(sharedGeometries.unitBox, materials.metalBrushed);
+    lampBar.scale.set(width * 0.45, 0.04, 0.055);
+    lampBar.position.set(0, height / 2 + 0.24, 0.38);
+    const lampArmL = new THREE.Mesh(sharedGeometries.frescoLampArm, materials.metalBrushed);
+    lampArmL.position.set(-width * 0.15, height / 2 + 0.24, 0.19);
+    const lampArmR = new THREE.Mesh(sharedGeometries.frescoLampArm, materials.metalBrushed);
+    lampArmR.position.set(width * 0.15, height / 2 + 0.24, 0.19);
+    g.add(lampBar, lampArmL, lampArmR);
+
+    // Point de vue pour la téléportation directe face à la fresque
+    const normal = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY);
+    frescoViewpoints.set(frescoId, {
+      roomId,
+      pos: [x + normal.x * 3.1, 1.7, z + normal.z * 3.1],
+      lookAt: [x, y, z],
+    });
+
+    return g;
   }
 
   // =========================================================================
@@ -649,6 +788,34 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     atriumGroup.add(helpBoard);
     interactiveMeshes.push(helpBoard);
 
+    // Mur Sud (flancs Ouest & Est) : 2 nouvelles grandes fresques architecturales & d'archives
+    atriumGroup.add(
+      createWallFresco({
+        frescoId: 'atrium-plan',
+        x: -4.85,
+        y: 2.35,
+        z: D / 2 - 0.08,
+        rotY: Math.PI,
+        width: 3.85,
+        height: 2.1,
+        interactiveList: interactiveMeshes,
+        roomId: 'atrium',
+      })
+    );
+    atriumGroup.add(
+      createWallFresco({
+        frescoId: 'atrium-archive',
+        x: 4.85,
+        y: 2.35,
+        z: D / 2 - 0.08,
+        rotY: Math.PI,
+        width: 3.85,
+        height: 2.1,
+        interactiveList: interactiveMeshes,
+        roomId: 'atrium',
+      })
+    );
+
     atriumGroup.add(createBench(-4.4, 4.4, Math.PI / 6));
     atriumGroup.add(createBench(4.4, 4.4, -Math.PI / 6));
     atriumGroup.add(createPlanter(-7.7, -7.2, 1.1));
@@ -669,18 +836,23 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
   }
 
   // =========================================================================
-  // SALLES 1 à 5 : BLOCS THÉMATIQUES + MAQUETTE 3D + TIMELINE GAUCHE → DROITE
+  // SALLES 1 à 5 : CONSTRUCTION PARESSEUSE (LAZY GS-3D-03) + GÉOMÉTRIES PARTAGÉES
   // =========================================================================
-  DOMAINS.forEach((domain, domainIdx) => {
+  const DOMAIN_W = 24.4;
+  const DOMAIN_D = 10.8;
+  const DOMAIN_H = 5.4;
+  const EXHIBIT_X_POSITIONS = [-8.6, -4.3, 0.0, 4.3, 8.6];
+
+  function buildDomainRoom(domain, domainIdx) {
     const roomGroup = new THREE.Group();
     roomGroup.visible = false;
 
     const interactiveMeshes = [];
     const teleporterPads = [];
 
-    const W = 24.4;
-    const D = 10.8;
-    const H = 5.4;
+    const W = DOMAIN_W;
+    const D = DOMAIN_D;
+    const H = DOMAIN_H;
 
     buildArchitecturalShell(roomGroup, W, D, H, domain.wallTint, 12, 6);
 
@@ -689,7 +861,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
 
     // 1. Grande frise murale
     const headerFrieze = new THREE.Mesh(
-      new THREE.PlaneGeometry(14.8, 1.24),
+      sharedGeometries.domainHeaderFrieze,
       new THREE.MeshBasicMaterial({
         map: createWallFriezeTexture({
           eyebrow: `Bloc 0${domain.index} • Timeline Chronologique`,
@@ -708,14 +880,14 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     const railZ = -D / 2 + 0.08;
 
     const pastRail = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 0.065, 0.05),
+      sharedGeometries.domainPastRail,
       new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.35 })
     );
     pastRail.position.set(-5.25, railY, railZ);
     roomGroup.add(pastRail);
 
     const futureRail = new THREE.Mesh(
-      new THREE.BoxGeometry(10.5, 0.075, 0.06),
+      sharedGeometries.domainFutureRail,
       new THREE.MeshStandardMaterial({
         color: futureGlowColor,
         emissive: accentColor,
@@ -727,7 +899,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     roomGroup.add(futureRail);
 
     const arrowCone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.42, 4),
+      sharedGeometries.domainArrowCone,
       new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.5 })
     );
     arrowCone.rotation.z = -Math.PI / 2;
@@ -735,27 +907,36 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     roomGroup.add(arrowCone);
 
     const floorStrip = new THREE.Mesh(
-      new THREE.PlaneGeometry(20.8, 0.14),
+      sharedGeometries.domainFloorStrip,
       new THREE.MeshBasicMaterial({ color: accentColor, transparent: true, opacity: 0.28 })
     );
     floorStrip.rotation.x = -Math.PI / 2;
     floorStrip.position.set(0, 0.015, -3.25);
     roomGroup.add(floorStrip);
 
-    // 3. Les 5 œuvres de gauche à droite + balises de progression
-    const xPositions = [-8.6, -4.3, 0.0, 4.3, 8.6];
+    // Matériaux partagés pour les nœuds de rail passé/futur de cette salle
+    const nodeMatPast = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      emissive: accentColor,
+      emissiveIntensity: 0.25,
+    });
+    const nodeMatFuture = new THREE.MeshStandardMaterial({
+      color: accentColor,
+      emissive: accentColor,
+      emissiveIntensity: 0.75,
+    });
 
+    // 3. Les 5 œuvres de gauche à droite + balises de progression
     domain.exhibits.forEach((exhibit, stepIdx) => {
-      const exX = xPositions[stepIdx];
+      const exX = EXHIBIT_X_POSITIONS[stepIdx];
       const isFuture = exhibit.era === 'future';
       const alreadyFound = discoveredSet.has(exhibit.id);
 
       const exhibitGroup = new THREE.Group();
       exhibitGroup.position.set(exX, 2.48, -D / 2 + 0.09);
 
-      const frameW = 2.46;
       const frameH = 2.9;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(frameW, frameH, 0.11), materials.frameWhite);
+      const frame = new THREE.Mesh(sharedGeometries.exhibitFrame, materials.frameWhite);
       exhibitGroup.add(frame);
 
       const trimMat = new THREE.MeshStandardMaterial({
@@ -764,7 +945,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
         emissiveIntensity: isFuture ? 0.6 : 0.18,
         roughness: 0.3,
       });
-      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(frameW + 0.04, 0.045, 0.12), trimMat);
+      const topTrim = new THREE.Mesh(sharedGeometries.exhibitTopTrim, trimMat);
       topTrim.position.y = frameH / 2 + 0.015;
       exhibitGroup.add(topTrim);
 
@@ -775,7 +956,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
         emissiveIntensity: alreadyFound ? 0.25 : 0.85,
         roughness: 0.2,
       });
-      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), beaconMat);
+      const beacon = new THREE.Mesh(sharedGeometries.exhibitBeacon, beaconMat);
       beacon.position.set(0, frameH / 2 + 0.36, 0.22);
       if (alreadyFound) beacon.scale.setScalar(0.55);
       exhibitGroup.add(beacon);
@@ -808,7 +989,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       exhibitTextureControllers.set(exhibit.id, texCtrl);
 
       const canvasMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(frameW - 0.14, frameH - 0.14),
+        sharedGeometries.exhibitCanvas,
         new THREE.MeshStandardMaterial({
           map: texCtrl.texture,
           roughness: 0.38,
@@ -823,36 +1004,23 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       exhibitGroup.add(canvasMesh);
       interactiveMeshes.push(canvasMesh);
 
-      exhibitViewpoints.set(exhibit.id, {
-        roomId: domain.id,
-        pos: [exX, 1.7, -1.65],
-        lookAt: [exX, 2.38, -D / 2 + 0.1],
-      });
-
-      // Applique lumineuse
-      const lampBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.045, 0.06), materials.metalBrushed);
+      // Applique lumineuse (géométries mutualisées)
+      const lampBar = new THREE.Mesh(sharedGeometries.exhibitLampBar, materials.metalBrushed);
       lampBar.position.set(0, frameH / 2 + 0.22, 0.42);
       exhibitGroup.add(lampBar);
 
-      const lampArm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.42), materials.metalBrushed);
+      const lampArm = new THREE.Mesh(sharedGeometries.exhibitLampArm, materials.metalBrushed);
       lampArm.position.set(0, frameH / 2 + 0.22, 0.21);
       exhibitGroup.add(lampArm);
 
       // Nœud sur le rail
-      const nodeMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 20, 20),
-        new THREE.MeshStandardMaterial({
-          color: accentColor,
-          emissive: accentColor,
-          emissiveIntensity: isFuture ? 0.75 : 0.25,
-        })
-      );
+      const nodeMesh = new THREE.Mesh(sharedGeometries.exhibitRailNode, isFuture ? nodeMatFuture : nodeMatPast);
       nodeMesh.position.set(exX, railY, railZ + 0.03);
       roomGroup.add(nodeMesh);
 
       // Pastille d'année sur le sol
       const yearPlaque = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.95, 0.475),
+        sharedGeometries.exhibitYearPlaque,
         new THREE.MeshBasicMaterial({
           map: createYearNodeTexture(exhibit.year, domain.accent, isFuture),
           transparent: true,
@@ -871,7 +1039,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     // 5. Mur Ouest (Passé + Portail précédent)
     const prevDomain = DOMAINS[(domainIdx - 1 + DOMAINS.length) % DOMAINS.length];
     const pastPlaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 2.25),
+      sharedGeometries.domainSidePlaque,
       new THREE.MeshBasicMaterial({
         map: createInfoPanelTexture({
           eyebrow: '◀ Origine de la timeline',
@@ -905,7 +1073,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     // 6. Mur Est (Futur 2046 + Portail suivant)
     const nextDomain = DOMAINS[(domainIdx + 1) % DOMAINS.length];
     const futurePlaque = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.4, 2.25),
+      sharedGeometries.domainSidePlaque,
       new THREE.MeshBasicMaterial({
         map: createInfoPanelTexture({
           eyebrow: 'Horizon imaginé ▶',
@@ -970,6 +1138,39 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       })
     );
 
+    // 7b. Mur Sud (flancs Ouest & Est) : 2 grandes fresques murales illustrées propres à ce domaine
+    const roomFrescoes = getFrescoesByRoom(domain.id);
+    if (roomFrescoes[0]) {
+      roomGroup.add(
+        createWallFresco({
+          frescoId: roomFrescoes[0].id,
+          x: -7.25,
+          y: 2.48,
+          z: D / 2 - 0.08,
+          rotY: Math.PI,
+          width: 4.65,
+          height: 2.48,
+          interactiveList: interactiveMeshes,
+          roomId: domain.id,
+        })
+      );
+    }
+    if (roomFrescoes[1]) {
+      roomGroup.add(
+        createWallFresco({
+          frescoId: roomFrescoes[1].id,
+          x: 7.25,
+          y: 2.48,
+          z: D / 2 - 0.08,
+          rotY: Math.PI,
+          width: 4.65,
+          height: 2.48,
+          interactiveList: interactiveMeshes,
+          roomId: domain.id,
+        })
+      );
+    }
+
     // 8. Mobilier (bancs encadrant la maquette centrale + plantes)
     roomGroup.add(createBench(-4.3, 1.35, 0));
     roomGroup.add(createBench(4.3, 1.35, 0));
@@ -979,7 +1180,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
     roomGroup.add(createPlanter(W / 2 - 1.3, D / 2 - 1.0, 0.9));
 
     scene.add(roomGroup);
-    rooms.set(domain.id, {
+    const roomObj = {
       id: domain.id,
       domain,
       group: roomGroup,
@@ -988,18 +1189,59 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
       bounds: { minX: -W / 2 + 0.95, maxX: W / 2 - 0.95, minZ: -D / 2 + 1.15, maxZ: D / 2 - 0.95 },
       obstacles: [{ x: 0, z: 1.35, r: 0.95 }],
       spawn: { pos: [0, 1.7, 3.05], lookAt: [0, 2.25, -5.0] },
+    };
+    rooms.set(domain.id, roomObj);
+    return roomObj;
+  }
+
+  // Pré-enregistre les points de vue légers (0 octet VRAM) et diffère la construction 3D à la première visite
+  DOMAINS.forEach((domain, domainIdx) => {
+    domain.exhibits.forEach((exhibit, stepIdx) => {
+      const exX = EXHIBIT_X_POSITIONS[stepIdx];
+      exhibitViewpoints.set(exhibit.id, {
+        roomId: domain.id,
+        pos: [exX, 1.7, -1.65],
+        lookAt: [exX, 2.38, -DOMAIN_D / 2 + 0.1],
+      });
     });
+
+    const roomFrescoes = getFrescoesByRoom(domain.id);
+    if (roomFrescoes[0]) {
+      frescoViewpoints.set(roomFrescoes[0].id, {
+        roomId: domain.id,
+        pos: [-7.25, 1.7, DOMAIN_D / 2 - 3.18],
+        lookAt: [-7.25, 2.48, DOMAIN_D / 2 - 0.08],
+      });
+    }
+    if (roomFrescoes[1]) {
+      frescoViewpoints.set(roomFrescoes[1].id, {
+        roomId: domain.id,
+        pos: [7.25, 1.7, DOMAIN_D / 2 - 3.18],
+        lookAt: [7.25, 2.48, DOMAIN_D / 2 - 0.08],
+      });
+    }
+
+    roomBuilders.set(domain.id, () => buildDomainRoom(domain, domainIdx));
   });
+
+  function ensureRoomBuilt(roomId) {
+    if (rooms.has(roomId)) return rooms.get(roomId);
+    const builder = roomBuilders.get(roomId);
+    if (!builder) return null;
+    roomBuilders.delete(roomId);
+    return builder();
+  }
 
   let activeRoomId = 'atrium';
 
   function setActiveRoom(roomId) {
-    if (!rooms.has(roomId)) return null;
+    const target = ensureRoomBuilt(roomId);
+    if (!target) return null;
     for (const [id, room] of rooms.entries()) {
       room.group.visible = id === roomId;
     }
     activeRoomId = roomId;
-    return rooms.get(roomId);
+    return target;
   }
 
   function updateAnimations(elapsedTime, reducedMotion = false) {
@@ -1012,6 +1254,7 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
   }
 
   function markExhibitDiscovered(exhibitId) {
+    discoveredSet.add(exhibitId);
     const ctrl = exhibitTextureControllers.get(exhibitId);
     if (ctrl) ctrl.setDiscovered(true);
 
@@ -1041,10 +1284,12 @@ export function buildModularMuseum(scene, discoveredSet = new Set(), ephemeralEn
 
   return {
     rooms,
+    ensureRoomBuilt,
     getActiveRoom: () => rooms.get(activeRoomId),
     getActiveRoomId: () => activeRoomId,
     setActiveRoom,
     exhibitViewpoints,
+    frescoViewpoints,
     updateAnimations,
     markExhibitDiscovered,
     setAllDiscovered,

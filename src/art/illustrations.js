@@ -270,7 +270,8 @@ const ARTWORKS = {
     <circle cx="320" cy="210" r="135" fill="none" stroke="${a}" stroke-width="2" opacity="0.25"/>
     <circle cx="320" cy="210" r="105" fill="none" stroke="${a}" stroke-width="2.5" opacity="0.45"/>
     <rect x="200" y="135" width="240" height="150" rx="75" fill="#ffffff" stroke="${a}" stroke-width="4"/>
-    <path d="M235 210 L278 210 L294 170 L316 250 L338 188 L354 210 L405 210" fill="none" stroke="${a}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Anomalie #4 : tracé ECG qui repart subtilement en arrière dans le temps -->
+    <path d="M235 210 L276 210 L294 166 L326 254 L298 202 L344 180 L358 210 L405 210" fill="none" stroke="${a}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
     <circle cx="228" cy="210" r="5" fill="#059669"/><circle cx="412" cy="210" r="5" fill="#059669"/>
   `,
 
@@ -330,11 +331,17 @@ const ARTWORKS = {
   orbital_sail: (a) => `
     <path d="M70 365 A340 340 0 0 1 570 365" fill="#dbeafe" stroke="#3b82f6" stroke-width="4"/>
     <ellipse cx="320" cy="240" rx="220" ry="62" fill="none" stroke="${a}" stroke-width="2.5" stroke-dasharray="7 7" opacity="0.65" transform="rotate(-12 320 240)"/>
+    <!-- Anomalie #5 : deux Lunes distinctes dans le ciel orbital de la Terre -->
+    <g>
+      <circle cx="152" cy="116" r="20" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2.5"/>
+      <circle cx="146" cy="110" r="4" fill="#cbd5e1"/><circle cx="159" cy="121" r="3" fill="#cbd5e1"/>
+      <circle cx="496" cy="118" r="16" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2.5"/>
+      <circle cx="491" cy="114" r="3.2" fill="#cbd5e1"/><circle cx="501" cy="122" r="2.5" fill="#cbd5e1"/>
+    </g>
     <polygon points="320,66 420,166 320,266 220,166" fill="#ffffff" fill-opacity="0.92" stroke="${a}" stroke-width="4"/>
     <line x1="320" y1="66" x2="320" y2="266" stroke="${a}" stroke-width="2.5"/>
     <line x1="220" y1="166" x2="420" y2="166" stroke="${a}" stroke-width="2.5"/>
     <circle cx="320" cy="166" r="14" fill="${a}"/>
-    <circle cx="485" cy="120" r="11" fill="#f59e0b"/>
   `,
 
   // === BLOC 5 : VIE QUOTIDIENNE, ACCESSIBILITÉ & INSOLITE ===
@@ -350,22 +357,25 @@ const ARTWORKS = {
   `,
 
   bionic_hand: (a) => `
+    <!-- Anomalie #6 : main bionique à 6 doigts (5 doigts verticaux + 1 pouce), clin d'œil discret aux hallucinations IA -->
     <g fill="#ffffff" stroke="#0f172a" stroke-width="4" stroke-linejoin="round">
-      <rect x="248" y="206" width="144" height="128" rx="28"/>
-      <rect x="254" y="108" width="26" height="106" rx="13"/>
-      <rect x="290" y="84" width="26" height="130" rx="13"/>
-      <rect x="326" y="94" width="26" height="120" rx="13"/>
-      <rect x="362" y="122" width="24" height="94" rx="12"/>
-      <rect x="196" y="220" width="60" height="28" rx="14" transform="rotate(-32 226 234)"/>
+      <rect x="242" y="206" width="160" height="128" rx="28"/>
+      <rect x="246" y="114" width="24" height="100" rx="12"/>
+      <rect x="276" y="92" width="24" height="122" rx="12"/>
+      <rect x="306" y="82" width="24" height="132" rx="12"/>
+      <rect x="336" y="94" width="24" height="120" rx="12"/>
+      <rect x="366" y="122" width="23" height="92" rx="11.5"/>
+      <rect x="190" y="220" width="60" height="28" rx="14" transform="rotate(-32 220 234)"/>
     </g>
     <g fill="${a}">
-      <rect x="258" y="152" width="18" height="10" rx="4"/>
-      <rect x="294" y="138" width="18" height="10" rx="4"/>
-      <rect x="330" y="144" width="18" height="10" rx="4"/>
-      <rect x="365" y="164" width="18" height="10" rx="4"/>
-      <circle cx="320" cy="272" r="24" fill-opacity="0.25" stroke="${a}" stroke-width="3.5"/>
+      <rect x="250" y="156" width="16" height="9" rx="4"/>
+      <rect x="280" y="142" width="16" height="9" rx="4"/>
+      <rect x="310" y="136" width="16" height="9" rx="4"/>
+      <rect x="340" y="144" width="16" height="9" rx="4"/>
+      <rect x="370" y="164" width="15" height="9" rx="4"/>
+      <circle cx="322" cy="272" r="24" fill-opacity="0.25" stroke="${a}" stroke-width="3.5"/>
     </g>
-    <circle cx="320" cy="272" r="9" fill="${a}"/>
+    <circle cx="322" cy="272" r="9" fill="${a}"/>
   `,
 
   smart_glasses: (a) => `
